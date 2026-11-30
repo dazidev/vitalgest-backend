@@ -1,3 +1,4 @@
+import { mapUserRow } from "../mappers/user.mapper";
 import { sequelize, User } from "../../infrastructure";
 import { ERROR_CODES, LogActions, LogEntities } from "../../domain";
 
@@ -12,6 +13,21 @@ config();
 
 export class UserService {
   private readonly logsService = new LogsService();
+
+  async getMe(id: string): Promise<object> {
+    try {
+      const user = await User.findOne({
+        where: { id },
+        attributes: { exclude: ["password"] },
+      });
+      if (!user) throw ERROR_CODES.USER_NOT_FOUND;
+
+      return { success: true, data: mapUserRow(user) };
+    } catch (error) {
+      if (typeof error === "string") throw error;
+      throw ERROR_CODES.UNKNOWN_DB_ERROR;
+    }
+  }
 
   async changePassword(
     id: string,

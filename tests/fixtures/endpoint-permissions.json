@@ -381,5 +381,12 @@
   "POST /api/questions": [
     "general_admin",
     "admin"
+  ],
+  "GET /api/user/me": [
+    "general_admin",
+    "admin",
+    "head_guard",
+    "vehicle_operator",
+    "paramedical"
   ]
 }

@@ -1,3 +1,4 @@
+import { mapUserRow } from "../mappers/user.mapper";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import { AdmServiceInterface } from "../../domain/services/adm.service.interface";
@@ -10,24 +11,6 @@ import bcrypt from "bcrypt";
 import { Transaction } from "sequelize";
 import { PaginationDto } from "../../application/dtos/pagination.dto";
 import { LogsService } from "./logs.service";
-
-const mapUserRow = (r: any): object => ({
-  id: r.id,
-  name: r.name,
-  lastname: r.lastname,
-  email: r.email,
-  status: r.status,
-  role: r.role,
-  signature: r.signature,
-  photo: r.photo,
-  phone: r.phone,
-  position: r.position,
-  delegation: {
-    id: r.delegation_id,
-  },
-  createdAt: r.createdAt,
-  updatedAt: r.updatedAt,
-});
 
 export class AdmService implements AdmServiceInterface {
   private readonly logsService = new LogsService();

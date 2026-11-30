@@ -18,7 +18,7 @@ const mounts = {
 };
 const roles = ["general_admin", "admin", "head_guard", "vehicle_operator", "paramedical"];
 
-test("all 78 endpoints match the approved matrix, including the four reserved policies", () => {
+test("all 79 endpoints match the approved matrix, including the four reserved policies", () => {
   const found = new Set();
   for (const [exportName, mount] of Object.entries(mounts)) {
     for (const layer of routes[exportName].stack) {
@@ -41,7 +41,7 @@ test("all 78 endpoints match the approved matrix, including the four reserved po
       }
     }
   }
-  assert.equal(found.size, 78);
+  assert.equal(found.size, 79);
   for (const key of Object.keys(expected)) assert.ok(found.has(key), key);
 });
 
@@ -82,7 +82,7 @@ test("authorization errors retain the existing envelope and use HTTP 403", () =>
   assert.equal(CustomError.from(error), error);
 });
 
-test("Swagger documents the same 78 operations and their authorization failures", () => {
+test("Swagger documents the same 79 operations and their authorization failures", () => {
   const { swaggerSpec } = require("../src/docs/swagger");
   let count = 0;
   for (const [path, methods] of Object.entries(swaggerSpec.paths)) {
@@ -96,7 +96,7 @@ test("Swagger documents the same 78 operations and their authorization failures"
       assert.ok(operation.responses["403"], key);
     }
   }
-  assert.equal(count, 78);
+  assert.equal(count, 79);
 });
 
 
@@ -195,4 +195,68 @@ test("signing a supply checklist creates a report only when shortages exist", as
       if (scenario.generated) assert.equal(items[0].checklist_answer_id, shortage.id);
     });
   }
+});
+
+test("current user endpoint uses only authentication and preserves the administrative response", async (t) => {
+  const { UserController } = require("../src/presentation/controllers/user.controller");
+  const { UserService } = require("../src/presentation/services/user.service");
+  const { AdmService } = require("../src/presentation/services/adm.service");
+  const { User, AuthMiddleware } = require("../src/infrastructure");
+  const { ERROR_CODES } = require("../src/domain");
+  assert.ok(routes.userRoutes.stack.some((layer) => layer.handle === AuthMiddleware.validateJWT));
+
+  await t.test("all roles receive their own database row even with another supplied ID", async (t) => {
+    const row = {
+      id: "authenticated-user", name: "Ana", lastname: "López", email: "ana@example.com",
+      status: true, role: "paramedical", signature: null, photo: null, phone: null,
+      position: "Paramédico", delegation_id: "delegation", createdAt: new Date(), updatedAt: new Date(),
+      password: "must-never-be-returned",
+    };
+    const lookup = t.mock.method(User, "findOne", async (options) => {
+      assert.deepEqual(options.attributes, { exclude: ["password"] });
+      assert.deepEqual(options.where, { id: row.id });
+      return row;
+    });
+    const administrativeResponse = await new AdmService().getUserById(
+      { id: row.id, role: "general_admin", delegationId: row.delegation_id }, row.id,
+    );
+    const controller = new UserController(new UserService());
+    for (const role of roles) {
+      const response = await new Promise((resolve, reject) => controller.getMe(
+        { user: { id: row.id, role }, params: { id: "other" }, query: { id: "other" }, body: { id: "other" } },
+        { status(code) { assert.equal(code, 200); return this; }, json: resolve }, reject,
+      ));
+      assert.deepEqual(response, administrativeResponse);
+      assert.equal(response.data.id, row.id);
+      assert.deepEqual(response.data.delegation, { id: row.delegation_id });
+      assert.equal(Object.hasOwn(response.data, "password"), false);
+    }
+    assert.equal(lookup.mock.callCount(), roles.length + 1);
+  });
+
+  await t.test("missing authentication never invokes the service", () => {
+    const controller = new UserController({ getMe() { assert.fail("unauthenticated lookup"); } });
+    let failure;
+    controller.getMe({ query: { id: "other" } }, {}, (error) => { failure = error; });
+    assert.equal(failure.statusCode, 401);
+  });
+
+  await t.test("missing users and database failures use the existing error handling", async (t) => {
+    const lookup = t.mock.method(User, "findOne", async () => null);
+    const controller = new UserController(new UserService());
+    let failure = await new Promise((resolve) => controller.getMe({ user: { id: "missing" } }, {}, resolve));
+    assert.equal(failure.statusCode, 400);
+    assert.equal(failure.message, ERROR_CODES.USER_NOT_FOUND);
+    lookup.mock.mockImplementation(async () => { throw new Error("database failure"); });
+    failure = await new Promise((resolve) => controller.getMe({ user: { id: "missing" } }, {}, resolve));
+    assert.equal(failure.statusCode, 500);
+    assert.equal(failure.message, ERROR_CODES.UNKNOWN_DB_ERROR);
+  });
+
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const operation = swaggerSpec.paths["/api/user/me"].get;
+  assert.deepEqual(operation.tags, ["ENDPOINTS Gestión de usuarios"]);
+  assert.equal(operation.summary, "Obtener mi información");
+  assert.equal(operation.requestBody, undefined);
+  assert.equal(operation.parameters?.length ?? 0, 0);
 });

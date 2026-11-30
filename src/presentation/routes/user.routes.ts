@@ -12,6 +12,12 @@ const controller = new UserController(userService);
 //* Verificar autenticación de todas las rutas
 userRoutes.use(AuthMiddleware.validateJWT);
 
+userRoutes.get(
+  "/me",
+  PermissionMiddleware.allow("general_admin", "admin", "head_guard", "vehicle_operator", "paramedical"),
+  controller.getMe.bind(controller),
+);
+
 userRoutes.patch(
   "/change/password/:id",
   PermissionMiddleware.allow("general_admin", "admin", "head_guard", "vehicle_operator", "paramedical"),

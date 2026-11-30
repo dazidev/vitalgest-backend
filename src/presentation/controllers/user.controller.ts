@@ -25,6 +25,18 @@ export class UserController {
     return CustomError.from(error);
   };
 
+  getMe(req: Request, res: Response, next: NextFunction): void {
+    const userId = req.user?.id;
+    if (!userId) {
+      next(CustomError.unauthorized(ERROR_CODES.INVALID_TOKEN_USER));
+      return;
+    }
+
+    this.userService.getMe(userId)
+      .then((response) => res.status(200).json(response))
+      .catch((error) => next(this.handleError(error)));
+  }
+
   changePassword(
     req: Request<{ id: string }>,
     res: Response,

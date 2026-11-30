@@ -1,5 +1,56 @@
 /**
  * @openapi
+ * /api/user/me:
+ *   get:
+ *     summary: Obtener mi información
+ *     tags: ['ENDPOINTS Gestión de usuarios']
+ *     description: Devuelve únicamente al usuario autenticado, con el mismo formato que GET /api/adm/get/user/{id}. El ID se obtiene de la autenticación; no requiere parámetros ni cuerpo.
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Información del usuario autenticado sin contraseña
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id: {"type": "string", "format": "uuid"}
+ *                     name: {"type": "string"}
+ *                     lastname: {"type": "string"}
+ *                     email: {"type": "string", "format": "email"}
+ *                     status: {"type": "boolean"}
+ *                     role: {"type": "string", "enum": ["general_admin", "admin", "head_guard", "vehicle_operator", "paramedical"]}
+ *                     signature: {"type": "string", "nullable": true}
+ *                     photo: {"type": "string", "nullable": true}
+ *                     phone: {"type": "string", "nullable": true}
+ *                     position: {"type": "string"}
+ *                     delegation: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}}}
+ *                     createdAt: {"type": "string", "format": "date-time"}
+ *                     updatedAt: {"type": "string", "format": "date-time"}
+ *       401:
+ *         description: Autenticación requerida o token inválido
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       400:
+ *         description: Usuario no encontrado
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       500:
+ *         description: Error al consultar la base de datos
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ */
+
+/**
+ * @openapi
  * /api/user/change/password/{id}:
  *   patch:
  *     summary: Cambiar contraseña de usuario
