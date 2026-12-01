@@ -1,3 +1,4 @@
+import { seedMexicoGeography } from "./mexico-geography.seed";
 import { Transaction } from "sequelize";
 import { sequelize } from "../../../config/sequelize.adapter";
 import {
@@ -24,52 +25,12 @@ export const createSeed = async () => {
   try {
     tx = await sequelize.transaction();
 
-    //* Estados
-    const states = await State.bulkCreate(
-      [
-        { name: "Jalisco" },
-        { name: "San Luis Potosí" },
-        { name: "Guanajuato" },
-      ],
-      { transaction: tx },
-    );
-
-    //* Municipios
-    for (const state of states) {
-      if (state.name === "Jalisco") {
-        await Municipality.bulkCreate(
-          [
-            { name: "Ameca", state_id: state.id },
-            { name: "Tala", state_id: state.id },
-            { name: "Guadalajara", state_id: state.id },
-          ],
-          { transaction: tx },
-        );
-      } else if (state.name === "San Luis Potosí") {
-        await Municipality.bulkCreate(
-          [
-            { name: "San Luis Potosí", state_id: state.id },
-            { name: "Rio verde", state_id: state.id },
-            { name: "Matehuala", state_id: state.id },
-          ],
-          { transaction: tx },
-        );
-      } else if (state.name === "Guanajuato") {
-        await Municipality.bulkCreate(
-          [
-            { name: "Leon", state_id: state.id },
-            { name: "Abasolo", state_id: state.id },
-            { name: "San Miguel de Allende", state_id: state.id },
-          ],
-          { transaction: tx },
-        );
-      }
-    }
+    await seedMexicoGeography(tx);
 
     const municipality = await Municipality.findOne({
       where: { name: "Ameca" },
       transaction: tx,
-      include: { model: State, as: "state", attributes: ["name"] },
+      include: { model: State, as: "state", attributes: ["name"], where: { inegi_code: "14" }, required: true },
     });
 
     //* Delegación semilla

@@ -13,6 +13,7 @@ class State extends Model<
 > {
   declare id: CreationOptional<number>;
   declare name: string;
+  declare inegi_code: CreationOptional<string | null>;
 }
 
 State.init(
@@ -23,6 +24,7 @@ State.init(
       allowNull: false,
       autoIncrement: true,
     },
+    inegi_code: { type: DataTypes.STRING(2), allowNull: true, defaultValue: null },
     name: { type: DataTypes.STRING(100), allowNull: false },
   },
   {
@@ -31,6 +33,7 @@ State.init(
     tableName: "states",
     timestamps: true,
     underscored: true,
+    indexes: [{ unique: true, fields: ["inegi_code"], name: "uq_states_inegi_code" }],
     // paranoid: true //* activa borrado lógico
   }
 );

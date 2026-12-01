@@ -16,6 +16,7 @@ class Municipality extends Model<
 > {
   declare id: CreationOptional<number>;
   declare name: string;
+  declare inegi_code: CreationOptional<string | null>;
   declare state_id: ForeignKey<State["id"]>;
 
   declare state?: NonAttribute<State>;
@@ -29,6 +30,7 @@ Municipality.init(
       allowNull: false,
       autoIncrement: true,
     },
+    inegi_code: { type: DataTypes.STRING(5), allowNull: true, defaultValue: null },
     name: { type: DataTypes.STRING(100), allowNull: false },
     state_id: {
       type: DataTypes.BIGINT.UNSIGNED,
@@ -44,7 +46,7 @@ Municipality.init(
     tableName: "municipalities",
     timestamps: true,
     underscored: true,
-    indexes: [{ fields: ["state_id"] }],
+    indexes: [{ fields: ["state_id"] }, { unique: true, fields: ["inegi_code"], name: "uq_municipalities_inegi_code" }],
     // paranoid: true //* activa borrado lógico
   }
 );
