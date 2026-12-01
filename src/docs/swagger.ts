@@ -192,6 +192,7 @@ export const swaggerSpec = swaggerJSDoc({
               properties: {
                 id: { type: "string", format: "uuid" },
                 number: { type: "string" },
+                km: { type: "integer", minimum: 0, maximum: 4294967295, description: "Kilometraje actual de la ambulancia" },
               },
             },
             shift: {

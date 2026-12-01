@@ -434,7 +434,7 @@ test("shift creation and ambulance changes require stocked ambulances at or abov
         if (scenario.checklistConflict) throw "DELEGATION_MISMATCH";
       });
       t.mock.method(DelegationScope.prototype, "delegationOf", async () => actor.delegationId);
-      t.mock.method(Ambulance, "findOne", async () => ({ id: base.ambulanceId, number: "AMB-01" }));
+      t.mock.method(Ambulance, "findOne", async () => ({ id: base.ambulanceId, number: "AMB-01", km: 1000 }));
       t.mock.method(Guard, "findOne", async () => ({ id: base.guardId }));
       t.mock.method(User, "findOne", async () => ({ id: "assigned-user" }));
       const stock = t.mock.method(SupplyAmbulance, "findAll", async (options) => {
@@ -470,7 +470,7 @@ test("shift creation and ambulance changes require stocked ambulances at or abov
         if (scenario.method === "createShift") {
           assert.deepEqual(response, {
             success: true,
-            data: { id: base.id, name: "Turno AMB-01", ambulance: { id: base.ambulanceId }, guard: { id: base.guardId },
+            data: { id: base.id, name: "Turno AMB-01", ambulance: { id: base.ambulanceId, km: 1000 }, guard: { id: base.guardId },
               paramedical: { id: base.paramedicalId }, driver: { id: base.driverId }, createdAt: timestamp, updatedAt: timestamp },
           });
           assert.equal(create.mock.callCount(), 1);
@@ -630,4 +630,173 @@ test("valid supply answers retain inventory updates, calculated shortages and su
   assert.equal(answer.mock.callCount(), 1);
   assert.equal(tx.commit.mock.callCount(), 1);
   assert.equal(tx.rollback.mock.callCount(), 0);
+});
+
+test("ambulance mileage is mandatory and accepts only nonnegative integers", async () => {
+  const { AmbulanceEntityDto } = require("../src/application/dtos/ambulance-entity.dto");
+  const { Ambulance } = require("../src/infrastructure");
+  const base = { number: "KM-TEST", brand: "Toyota", model: "2026", delegationId: "11111111-1111-4111-8111-111111111111" };
+  for (const km of [undefined, null, ""]) assert.equal(AmbulanceEntityDto.create({ ...base, km })[0], "MISSING_KM");
+  for (const km of [-1, "-1", 1.5, "1.5", "abc", " ", false, [], {}, Infinity, NaN, 4294967296]) {
+    assert.equal(AmbulanceEntityDto.create({ ...base, km })[0], "INVALID_KM");
+  }
+  for (const km of [0, 1000, "1000", 4294967295]) {
+    const [error, dto] = AmbulanceEntityDto.create({ ...base, km });
+    assert.equal(error, undefined);
+    assert.equal(dto.km, Number(km));
+  }
+  const record = { number: base.number, brand: base.brand, model: base.model, delegation_id: base.delegationId };
+  await assert.rejects(Ambulance.build({ ...record, km: -1 }).validate());
+  await assert.rejects(Ambulance.build(record).validate());
+  await Ambulance.build({ ...record, km: 0 }).validate();
+});
+
+test("ambulance mileage migration fills existing rows once and requires unsigned mileage without a default", async () => {
+  const migration = require("../src/infrastructure/models/store/sequelize/client/migrations/20261201000000-add-ambulance-km.js");
+  const Sequelize = require("sequelize");
+  const rows = [{ id: "a" }, { id: "b" }];
+  const columns = {};
+  let added = 0;
+  const queryInterface = {
+    describeTable: async () => columns,
+    addColumn: async (table, name, definition) => {
+      assert.equal(table, "ambulances");assert.equal(name, "km");added++;
+      assert.equal(definition.allowNull, true);columns[name] = definition;
+      for (const row of rows) row.km = null;
+    },
+    bulkUpdate: async (table, values, where) => {
+      assert.equal(table, "ambulances");assert.deepEqual(where, { km: null });
+      for (const row of rows) if (row.km === null) row.km = values.km;
+    },
+    changeColumn: async (table, name, definition) => {
+      assert.equal(table, "ambulances");assert.equal(name, "km");
+      assert.equal(definition.allowNull, false);
+      assert.equal(definition.defaultValue, undefined);
+      assert.match(definition.type.toSql(), /UNSIGNED/);
+    },
+  };
+  await migration.up(queryInterface, Sequelize);
+  assert.deepEqual(rows.map((row) => row.km), [1000, 1000]);
+  rows[0].km = 2000;rows[1].km = 0;
+  await migration.up(queryInterface, Sequelize);
+  assert.equal(added, 1);
+  assert.deepEqual(rows.map((row) => row.km), [2000, 0]);
+});
+
+test("ambulance creation persists mileage and returns it in creation, detail and paginated lists", async (t) => {
+  const { AmbulancesService } = require("../src/presentation/services/ambulance.service");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { AmbulanceEntityDto } = require("../src/application/dtos/ambulance-entity.dto");
+  const { Ambulance, Delegation, sequelize } = require("../src/infrastructure");
+  const id = "22222222-2222-4222-8222-222222222222";
+  const delegation = { id: "33333333-3333-4333-8333-333333333333", name: "Delegación" };
+  const actor = { id: "11111111-1111-4111-8111-111111111111", role: "admin", delegationId: delegation.id };
+  const tx = { commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+  t.mock.method(sequelize, "transaction", async () => tx);
+  t.mock.method(Delegation, "findOne", async () => delegation);
+  const lookup = t.mock.method(Ambulance, "findOne", async () => null);
+  let row;
+  t.mock.method(Ambulance, "create", async (values) => {
+    assert.equal(values.km, 12345);
+    row = { id, ...values, delegation };
+    return row;
+  });
+  t.mock.method(LogsService.prototype, "create", async () => {});
+  const [, dto] = AmbulanceEntityDto.create({ number: "KM-TEST", brand: "Toyota", model: "2026", delegationId: delegation.id, km: 12345 });
+  const service = new AmbulancesService();
+  const created = await service.createAmbulance(actor, dto, actor.id);
+  assert.equal(created.data.km, 12345);
+  assert.equal(tx.commit.mock.callCount(), 1);
+  lookup.mock.mockImplementation(async () => row);
+  t.mock.method(Ambulance, "findAndCountAll", async () => ({ count: 1, rows: [row] }));
+  assert.equal((await service.getOneAmbulance(actor, id)).data.km, 12345);
+  const many = await service.getAmbulances(actor, { limit: 6, offset: 0 });
+  assert.equal(many.data[0].km, 12345);assert.equal(many.total, 1);
+});
+
+test("Swagger documents mandatory nonnegative ambulance mileage", () => {
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const operation = swaggerSpec.paths["/api/ambulances/create"].post;
+  const schema = operation.requestBody.content["application/json"].schema;
+  assert.ok(schema.required.includes("km"));
+  assert.equal(schema.properties.km.minimum, 0);
+  assert.equal(schema.properties.km.type, "integer");
+  assert.match(operation.responses[400].description, /MISSING_KM/);
+  assert.match(operation.responses[400].description, /INVALID_KM/);
+});
+
+test("related ambulance objects expose current mileage without altering historical checklist mileage", async (t) => {
+  const { GuardsService } = require("../src/presentation/services/guards.service");
+  const { ShiftsService } = require("../src/presentation/services/shifts.service");
+  const { ChecklistsService } = require("../src/presentation/services/checklists.service");
+  const { SupplyReportsService } = require("../src/presentation/services/supply-reports.service");
+  const { Guard, Shift, ChecklistSupply, ChecklistAmbulance, SupplyReport } = require("../src/infrastructure");
+  const actor = { id: "user", role: "paramedical", delegationId: "delegation" };
+  const ambulance = { id: "ambulance", number: "AMB-01", km: 2300 };
+  const timestamp = new Date();
+  const shift = { id: "shift", ambulance, get: () => timestamp };
+  const checklist = { id: "checklist", km: 42, ambulance, shift, get: () => [], toJSON() { return { id: this.id, km: this.km, ambulance, shift }; } };
+  const report = { id: "report", ambulance, get: (field) => field === "items" ? [] : timestamp };
+  const checkProjection = (options) => {
+    let found = 0;
+    const walk = (includes = []) => {
+      for (const include of includes) {
+        if (include.as === "ambulance") { assert.ok(include.attributes.includes("km")); found++; }
+        walk(include.include);
+      }
+    };
+    walk(options.include);assert.ok(found > 0);
+  };
+  t.mock.method(Guard, "findAndCountAll", async (options) => { checkProjection(options); return { count: 1, rows: [{ id: "guard", shifts: [shift] }] }; });
+  t.mock.method(Shift, "findAndCountAll", async (options) => { checkProjection(options); return { count: 1, rows: [shift] }; });
+  t.mock.method(Shift, "findOne", async (options) => { checkProjection(options); return shift; });
+  for (const model of [ChecklistSupply, ChecklistAmbulance]) {
+    t.mock.method(model, "findAndCountAll", async (options) => { checkProjection(options); return { count: 1, rows: [checklist] }; });
+    t.mock.method(model, "findOne", async (options) => { checkProjection(options); return checklist; });
+  }
+  t.mock.method(SupplyReport, "findAndCountAll", async (options) => { checkProjection(options); return { count: 1, rows: [report] }; });
+  t.mock.method(SupplyReport, "findOne", async (options) => { checkProjection(options); return report; });
+  const guards = new GuardsService();
+  for (const method of ["getGuards", "getMyGuards"]) assert.equal((await guards[method](actor, {})).data[0].shifts[0].ambulance.km, 2300);
+  for (const role of ["paramedical", "vehicle_operator"]) {
+    const response = await guards.getMyChecklists({ ...actor, role }, {});
+    assert.equal(response.data[0].shift.ambulance.km, 2300);
+    assert.equal(response.data[0].km, 42);
+  }
+  const shifts = new ShiftsService();
+  assert.equal((await shifts.getShifts(actor, "guard", {})).data[0].ambulance.km, 2300);
+  assert.equal((await shifts.getOneShift(actor, "shift")).data.ambulance.km, 2300);
+  const checklists = new ChecklistsService();
+  for (const method of ["getSupChecklist", "getAmbChecklist"]) {
+    const response = await checklists[method](actor, "checklist");
+    assert.equal(response.data.ambulance.km, 2300);
+    assert.equal(response.data.km, 42);
+  }
+  const reports = new SupplyReportsService();
+  assert.equal((await reports.getReports(actor, {})).data[0].ambulance.km, 2300);
+  assert.equal((await reports.getReport(actor, "report")).data.ambulance.km, 2300);
+});
+
+test("Swagger includes ambulance mileage in related schemas and examples", () => {
+  const { swaggerSpec } = require("../src/docs/swagger");
+  assert.equal(swaggerSpec.components.schemas.ChecklistAmbulanceDetail.properties.ambulance.properties.km.minimum, 0);
+  const personal = swaggerSpec.paths["/api/guards/me/checklists"].get.responses[200].content["application/json"].schema.properties.data.items;
+  assert.equal(personal.properties.shift.properties.ambulance.properties.km.minimum, 0);
+  let seen = 0;
+  const walk = (value) => {
+    if (!value || typeof value !== "object") return;
+    if (value.ambulance && typeof value.ambulance === "object") {
+      assert.equal(typeof value.ambulance.km, "number");seen++;
+    }
+    for (const child of Object.values(value)) walk(child);
+  };
+  for (const [path, methods] of Object.entries(swaggerSpec.paths)) {
+    if (!/^\/api\/(guards|shifts|checklists|supply-reports)(\/|$)/.test(path)) continue;
+    for (const operation of Object.values(methods)) {
+      const content = operation.responses?.[200]?.content?.["application/json"] ?? operation.responses?.[201]?.content?.["application/json"];
+      if (content?.example) walk(content.example);
+      if (content?.examples) for (const example of Object.values(content.examples)) walk(example.value);
+    }
+  }
+  assert.ok(seen >= 10);
 });

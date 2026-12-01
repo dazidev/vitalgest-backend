@@ -97,6 +97,11 @@
  *                                   format: uuid
  *                                 number:
  *                                   type: string
+ *                                 km:
+ *                                   type: integer
+ *                                   minimum: 0
+ *                                   maximum: 4294967295
+ *                                   description: Kilometraje actual de la ambulancia.
  *                             paramedical:
  *                               type: object
  *                               nullable: true
@@ -189,7 +194,7 @@
  *                       time: {"type": "string", "example": "08:30:00", "description": "Solo para checklist de ambulancias."}
  *                       km: {"type": "integer", "description": "Solo para checklist de ambulancias."}
  *                       gas_path: {"type": "string", "description": "Solo para checklist de ambulancias."}
- *                       shift: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "guard": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "date": {"type": "string", "format": "date-time"}, "state": {"type": "string"}}}, "ambulance": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "number": {"type": "string"}}}}}
+ *                       shift: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "guard": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "date": {"type": "string", "format": "date-time"}, "state": {"type": "string"}}}, "ambulance": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "number": {"type": "string"}, "km": {"type": "integer", "minimum": 0, "description": "Kilometraje actual de la ambulancia"}}}}}
  *       400:
  *         description: Paginación inválida (INVALID_LIMIT o INVALID_OFFSET) o error de consulta
  *         content:
@@ -432,6 +437,11 @@
  *                                   format: uuid
  *                                 number:
  *                                   type: string
+ *                                 km:
+ *                                   type: integer
+ *                                   minimum: 0
+ *                                   maximum: 4294967295
+ *                                   description: Kilometraje actual de la ambulancia.
  *                             paramedical:
  *                               type: object
  *                               nullable: true
@@ -497,6 +507,7 @@
  *                           ambulance:
  *                             id: "5597ebcb-1311-4370-8499-128883eb0fde"
  *                             number: "AMB-001"
+ *                             km: 1000
  *                           paramedical:
  *                             id: "e8d02383-66a0-4ab0-8155-5c228933e84c"
  *                             name: "Paramedico"

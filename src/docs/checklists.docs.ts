@@ -338,7 +338,8 @@
  *     - ENDPOINTS Gestión de Checklists
  *     description: Incluye respuestas, preguntas, categorías y subcategorías relacionadas. Los campos
  *       name_category, order_category, name_subcategory y order_subcategory se calculan en el servicio
- *       para mantener compatibilidad.
+ *       para mantener compatibilidad. ambulance.km es el kilometraje actual de la unidad;
+ *       el km del checklist conserva la lectura registrada en esa revisión.
  *     parameters:
  *     - in: path
  *       name: id
@@ -375,6 +376,7 @@
  *                 ambulance:
  *                   id: 43a06473-2862-4d1a-90af-6051f20d8509
  *                   number: DF434F7
+ *                   km: 1000
  *                 shift:
  *                   id: 89b576c4-e58a-499c-8bc3-5530e4464cdf
  *                   guard:
@@ -754,6 +756,8 @@
  *   get:
  *     summary: Obtener checklist de suministros por ID
  *     description: >
+ *       ambulance.km es el kilometraje actual de la unidad; el km propio del checklist
+ *       de ambulancia conserva la lectura registrada en esa revisión.
  *       Obtiene la información del checklist de suministros,
  *       incluyendo la ambulancia, el turno, los responsables,
  *       las firmas y las respuestas registradas.
@@ -805,6 +809,7 @@
  *                 ambulance:
  *                   id: 43a06473-2862-4d1a-90af-6051f20d8509
  *                   number: DF434F7
+ *                   km: 1000
  *                 recipient:
  *                   id: 43a06473-2862-4d1a-90af-6051f20d8509
  *                   name: Jefe Guardia

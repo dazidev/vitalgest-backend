@@ -4,12 +4,13 @@ export class AmbulanceEntity {
     public number?: string,
     public brand?: string,
     public model?: string,
-    public delegationId?: string
+    public delegationId?: string,
+    public km?: number
   ) {}
 
   static create(object: { [key: string]: any }) {
-    const { number, brand, model, delegationId } = object;
-    return new AmbulanceEntity(undefined, number, brand, model, delegationId);
+    const { number, brand, model, delegationId, km } = object;
+    return new AmbulanceEntity(undefined, number, brand, model, delegationId, km);
   }
 
   static edit(object: { [key: string]: any }) {

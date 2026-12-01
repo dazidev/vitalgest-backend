@@ -396,7 +396,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
           {
             model: Ambulance,
             as: "ambulance",
-            attributes: ["id", "number"],
+            attributes: ["id", "number", "km"],
           },
           {
             model: User,
@@ -883,7 +883,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       const checklist = await ChecklistAmbulance.findOne({
         attributes: { exclude: ["ambulance_id", "shift_id", "recipient_id"] },
         include: [
-          { model: Ambulance, as: "ambulance", attributes: ["id", "number"] },
+          { model: Ambulance, as: "ambulance", attributes: ["id", "number", "km"] },
           {
             model: Shift,
             as: "shift",

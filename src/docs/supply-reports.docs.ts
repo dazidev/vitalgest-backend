@@ -63,6 +63,7 @@
  *                   ambulance:
  *                     id: 89b576c4-e58a-499c-8bc3-5530e4464cdf
  *                     number: AMB-01
+ *                     km: 1000
  *                   status: pending
  *                   attended_at: null
  *                   createdAt: '2026-10-27T18:00:00.000Z'
@@ -156,6 +157,7 @@
  *                 ambulance:
  *                   id: 89b576c4-e58a-499c-8bc3-5530e4464cdf
  *                   number: AMB-01
+ *                   km: 1000
  *                 status: pending
  *                 attended_at: null
  *                 createdAt: '2026-10-27T18:00:00.000Z'

@@ -50,7 +50,7 @@ export class SupplyReportsService {
           {
             model: Ambulance,
             as: "ambulance",
-            attributes: ["id", "number"],
+            attributes: ["id", "number", "km"],
             include: [
               {
                 model: Delegation,
@@ -171,6 +171,7 @@ export class SupplyReportsService {
             ? {
                 id: report.ambulance.id,
                 number: report.ambulance.number,
+                km: report.ambulance.km,
               }
             : null,
           status: report.status,
@@ -404,7 +405,7 @@ export class SupplyReportsService {
           {
             model: Ambulance,
             as: "ambulance",
-            attributes: ["id", "number"],
+            attributes: ["id", "number", "km"],
             include: [
               {
                 model: Delegation,
@@ -519,6 +520,7 @@ export class SupplyReportsService {
           ? {
               id: report.ambulance.id,
               number: report.ambulance.number,
+              km: report.ambulance.km,
             }
           : null,
         status: report.status,

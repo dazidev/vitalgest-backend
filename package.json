@@ -9,6 +9,7 @@
     "start": "node build/index.js",
     "tsc": "tsc",
     "test": "node -r ts-node/register --test tests/access.test.cjs tests/geography.test.cjs",
+    "db:migrate:ambulance-km": "ts-node src/scripts/db-migrate-ambulance-km.sequelize.ts",
     "db:migrate:delegation-identifier": "ts-node src/scripts/db-migrate-delegation-identifier.sequelize.ts",
     "db:seed:geography": "ts-node src/scripts/db-seed-geography.sequelize.ts",
     "db:seed": "ts-node src/scripts/db-seed.sequelize.ts",

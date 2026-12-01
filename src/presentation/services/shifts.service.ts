@@ -102,7 +102,7 @@ export class ShiftsService implements ShiftsServiceInterface {
       await this.validateAmbulanceSupplies(actor, ambulanceId!, tx);
 
       const ambulance = await Ambulance.findOne({
-        attributes: ["number"],
+        attributes: ["number", "km"],
         transaction: tx,
        where: scope.where("Ambulance", { id: ambulanceId! }) });
 
@@ -148,6 +148,7 @@ export class ShiftsService implements ShiftsServiceInterface {
         name: shift.name,
         ambulance: {
           id: shift.ambulance_id,
+          km: ambulance.km,
         },
         guard: {
           id: shift.guard_id,
@@ -366,7 +367,7 @@ export class ShiftsService implements ShiftsServiceInterface {
           {
             model: Ambulance,
             as: "ambulance",
-            attributes: ["id", "number"],
+            attributes: ["id", "number", "km"],
           },
           {
             model: User,
@@ -412,7 +413,7 @@ export class ShiftsService implements ShiftsServiceInterface {
       where: scope.where("Shift", { id }),
       attributes: ["id", "name", "created_at", "updated_at"],
       include: [
-        { model: Ambulance, as: "ambulance", attributes: ["id", "number"] },
+        { model: Ambulance, as: "ambulance", attributes: ["id", "number", "km"] },
         {
           model: User,
           as: "paramedical",

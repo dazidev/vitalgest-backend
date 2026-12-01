@@ -6,6 +6,7 @@ type AmbulanceDtoProps = {
   number?: string;
   brand?: string;
   model?: string;
+  km?: number;
   delegationId?: string;
 };
 
@@ -14,6 +15,7 @@ export class AmbulanceEntityDto {
   readonly number?: string;
   readonly brand?: string;
   readonly model?: string;
+  readonly km?: number;
   readonly delegationId?: string;
 
   private constructor(props: AmbulanceDtoProps) {
@@ -23,16 +25,23 @@ export class AmbulanceEntityDto {
   static create(object: {
     [key: string]: any;
   }): [string?, AmbulanceEntityDto?] {
-    const { number, brand, model, delegationId } = object;
+    const { number, brand, model, delegationId, km } = object;
 
     if (!number) return [ERROR_CODES.MISSING_NUMBER];
     if (!brand) return [ERROR_CODES.MISSING_BRAND];
     if (!model) return [ERROR_CODES.MISSING_MODEL];
     if (!delegationId) return [ERROR_CODES.MISSING_DELEGATION_ID];
 
+    if (km === undefined || km === null || km === "") return [ERROR_CODES.MISSING_KM];
+    if ((typeof km !== "number" && typeof km !== "string") ||
+      (typeof km === "string" && !/^\d+$/.test(km)) ||
+      !Number.isInteger(Number(km)) || Number(km) < 0 || Number(km) > 4_294_967_295) {
+      return [ERROR_CODES.INVALID_KM];
+    }
+
     return [
       undefined,
-      new AmbulanceEntityDto({ number, brand, model, delegationId }),
+      new AmbulanceEntityDto({ number, brand, model, delegationId, km: Number(km) }),
     ];
   }
 

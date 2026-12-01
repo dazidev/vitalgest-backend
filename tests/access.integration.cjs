@@ -67,8 +67,8 @@ test("territorial isolation, relationships, logs and seed integrity on TiDB", { 
       });
     }
     const foreign = actor(foreignUsers.admin);
-    const ambulance = await create("Ambulance", { number: `${tag}-A`, brand: "Test", model: "Test", delegation_id: local.delegationId });
-    const foreignAmbulance = await create("Ambulance", { number: `${tag}-B`, brand: "Test", model: "Test", delegation_id: foreign.delegationId });
+    const ambulance = await create("Ambulance", { number: `${tag}-A`, brand: "Test", model: "Test", km: 0, delegation_id: local.delegationId });
+    const foreignAmbulance = await create("Ambulance", { number: `${tag}-B`, brand: "Test", model: "Test", km: 0, delegation_id: foreign.delegationId });
     const guard = await create("Guard", { date: new Date("2030-02-03"), state: "Nueva", guard_chief: byRole("head_guard").id, delegation_id: local.delegationId });
     const foreignGuard = await create("Guard", { date: new Date("2030-02-03"), state: "Nueva", guard_chief: foreignUsers.head_guard.id, delegation_id: foreign.delegationId });
     const shift = await create("Shift", { name: tag, ambulance_id: ambulance.id, guard_id: guard.id, paramedical_id: byRole("paramedical").id, driver_id: byRole("vehicle_operator").id });
@@ -146,7 +146,7 @@ test("territorial isolation, relationships, logs and seed integrity on TiDB", { 
 
     await t.test("ambulance supplies support optional pagination, stable totals and empty pages", async () => {
       const secondSupply = await create("SupplyAmbulance", { ...supplyValues, category: `${tag}-second`, ambulance_id: ambulance.id });
-      const emptyAmbulance = await create("Ambulance", { number: `${tag}-empty`, brand: "Test", model: "Test", delegation_id: local.delegationId });
+      const emptyAmbulance = await create("Ambulance", { number: `${tag}-empty`, brand: "Test", model: "Test", km: 0, delegation_id: local.delegationId });
       const noPagination = validated(dto.PaginationDto, "validate", {});
       const all = await ambulances.getAmbSupplies(local, ambulance.id, noPagination);
       assert.equal(all.total, 2);

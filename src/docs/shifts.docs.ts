@@ -34,6 +34,7 @@
  *                     name: "Turno DF434F7"
  *                     ambulance:
  *                       id: "5474054b-bf01-4db7-b416-4f1d21c8e84c"
+ *                       km: 1000
  *                     guard:
  *                       id: "fbaa4820-3a9b-4321-a33c-b19feebf8769"
  *                     paramedical:
@@ -237,6 +238,11 @@
  *                             format: uuid
  *                           number:
  *                             type: string
+ *                           km:
+ *                             type: integer
+ *                             minimum: 0
+ *                             maximum: 4294967295
+ *                             description: Kilometraje actual de la ambulancia.
  *                       paramedical:
  *                         type: object
  *                         nullable: true
@@ -284,6 +290,7 @@
  *                       ambulance:
  *                         id: "5597ebcb-1311-4370-8499-128883eb0fde"
  *                         number: "AMB-001"
+ *                         km: 1000
  *                       paramedical:
  *                         id: "e8d02383-66a0-4ab0-8155-5c228933e84c"
  *                         name: "Paramedico"
@@ -299,6 +306,7 @@
  *                       ambulance:
  *                         id: "6597ebcb-1311-4370-8499-128883eb0fde"
  *                         number: "AMB-002"
+ *                         km: 1000
  *                       paramedical:
  *                         id: "f8d02383-66a0-4ab0-8155-5c228933e84c"
  *                         name: "Juan"
@@ -324,6 +332,7 @@
  *                       ambulance:
  *                         id: "6597ebcb-1311-4370-8499-128883eb0fde"
  *                         number: "AMB-002"
+ *                         km: 1000
  *                       paramedical:
  *                         id: "f8d02383-66a0-4ab0-8155-5c228933e84c"
  *                         name: "Juan"
@@ -389,6 +398,7 @@
  *                     name: "Turno DF434F7"
  *                     ambulance:
  *                       id: "5474054b-bf01-4db7-b416-4f1d21c8e84c"
+ *                       km: 1000
  *                     guard:
  *                       id: "fbaa4820-3a9b-4321-a33c-b19feebf8769"
  *                     paramedical:

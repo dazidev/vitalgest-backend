@@ -3,21 +3,32 @@
  * /api/ambulances/create:
  *   post:
  *     summary: Crear ambulancia
+ *     description: km es obligatorio, entero no negativo (0 a 4294967295). No se asigna un valor por defecto a nuevas ambulancias.
  *     tags: ['ENDPOINTS Gestión de ambulancias']
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [number, brand, model, delegationId, km]
+ *             properties:
+ *               number: { type: string }
+ *               brand: { type: string }
+ *               model: { type: string }
+ *               delegationId: { type: string, format: uuid }
+ *               km: { type: integer, minimum: 0, maximum: 4294967295, example: 1000 }
  *           examples:
  *             request:
  *               value:
  *                 number: "263tsd21"
  *                 brand: "Toyota"
  *                 model: "Prius"
+ *                 km: 1000
  *                 delegationId: "d50b8d02-02a9-41a2-88e2-74e7c4baf9f0"
  *     responses:
- *       201:
+ *       200:
  *         description: Ambulancia creada
  *         content:
  *           application/json:
@@ -30,10 +41,11 @@
  *                     number: "263tsd21"
  *                     brand: "Toyota"
  *                     model: "Prius"
+ *                     km: 1000
  *                     delegation:
  *                       id: "d0b0090f-0dd9-4337-8695-29de58535d25"
  *       400:
- *         description: Datos inválidos
+ *         description: Datos inválidos. MISSING_KM si falta el kilometraje; INVALID_KM si es negativo, fraccionario, no numérico o excede el rango permitido.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -174,6 +186,10 @@
  *                         type: string
  *                       model:
  *                         type: string
+ *                       km:
+ *                         type: integer
+ *                         minimum: 0
+ *                         maximum: 4294967295
  *                       delegation:
  *                         type: object
  *                         properties:
@@ -200,6 +216,7 @@
  *                       number: "AMB-001"
  *                       brand: "Toyota"
  *                       model: "Hiace"
+ *                       km: 1000
  *                       delegation:
  *                         id: "d50b8d02-02a9-41a2-88e2-74e7c4baf9f0"
  *                         name: "Delegación Ameca, Jalisco"
@@ -207,6 +224,7 @@
  *                       number: "AMB-002"
  *                       brand: "Ford"
  *                       model: "Transit"
+ *                       km: 1000
  *                       delegation:
  *                         id: "63a5ed18-6bf9-4df8-a193-426d73d82dab"
  *                         name: "Delegación Guadalajara, Jalisco"
@@ -223,6 +241,7 @@
  *                       number: "AMB-002"
  *                       brand: "Ford"
  *                       model: "Transit"
+ *                       km: 1000
  *                       delegation:
  *                         id: "63a5ed18-6bf9-4df8-a193-426d73d82dab"
  *                         name: "Delegación Guadalajara, Jalisco"
@@ -281,6 +300,7 @@
  *                     number: "1234dfde23"
  *                     brand: "toyota"
  *                     model: "corolla"
+ *                     km: 1000
  *                     delegation:
  *                       id: "d50b8d02-02a9-41a2-88e2-74e7c4baf9f0"
  *                       name: "Delegación Ameca, Jalisco"

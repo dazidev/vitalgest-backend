@@ -19,6 +19,7 @@ class Ambulance extends Model<
   declare number: string;
   declare brand: string;
   declare model: string;
+  declare km: number;
 
   declare delegation_id: ForeignKey<Delegation["id"]>;
   declare delegation?: NonAttribute<Delegation>;
@@ -35,6 +36,7 @@ Ambulance.init(
     number: { type: DataTypes.STRING(100), allowNull: false /*unique: true*/ },
     brand: { type: DataTypes.STRING(100), allowNull: false },
     model: { type: DataTypes.STRING(100), allowNull: false },
+    km: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, validate: { isInt: true, min: 0 } },
     delegation_id: {
       type: DataTypes.UUID,
       allowNull: false,

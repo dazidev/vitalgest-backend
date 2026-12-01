@@ -75,6 +75,7 @@ export class AmbulancesService implements AmbulancesServiceInterface {
           number: ambulanceEntity.number!,
           brand: ambulanceEntity.brand!,
           model: ambulanceEntity.model!,
+          km: ambulanceEntity.km!,
           delegation_id: ambulanceEntity.delegationId!,
         },
         { transaction: tx },
@@ -97,6 +98,7 @@ export class AmbulancesService implements AmbulancesServiceInterface {
         number: ambulance.number,
         brand: ambulance.brand,
         model: ambulance.model,
+        km: ambulance.km,
         delegation: {
           id: ambulance.delegation_id,
         },
@@ -290,6 +292,7 @@ export class AmbulancesService implements AmbulancesServiceInterface {
       number: ambulance.number,
       brand: ambulance.brand,
       model: ambulance.model,
+      km: ambulance.km,
       delegation: {
         id: ambulance.delegation?.id,
         name: ambulance.delegation?.name,
@@ -321,6 +324,7 @@ export class AmbulancesService implements AmbulancesServiceInterface {
       number: ambulance.number,
       brand: ambulance.brand,
       model: ambulance.model,
+      km: ambulance.km,
       delegation: {
         id: ambulance.delegation?.id,
         name: ambulance.delegation?.name,

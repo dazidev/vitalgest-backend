@@ -128,6 +128,7 @@ export const createSeed = async () => {
     const ambulance = await Ambulance.create(
       {
         number: "DF434F7",
+        km: 1000,
         model: "2018",
         brand: "Mercedez Benz",
         delegation_id: delegation.id,

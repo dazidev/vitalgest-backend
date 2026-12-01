@@ -333,7 +333,7 @@ export class GuardsService implements GuardsServiceInterface {
           where: { [isParamedical ? "paramedical_id" : "driver_id"]: actor.id },
           attributes: ["id", "name"],
           include: [
-            { model: Ambulance, as: "ambulance", attributes: ["id", "number"] },
+            { model: Ambulance, as: "ambulance", attributes: ["id", "number", "km"] },
             { model: Guard, as: "guard", attributes: ["id", "date", "state"] },
           ],
         }],
@@ -382,7 +382,7 @@ export class GuardsService implements GuardsServiceInterface {
               {
                 model: Ambulance,
                 as: "ambulance",
-                attributes: ["id", "number"],
+                attributes: ["id", "number", "km"],
               },
               {
                 model: User,
