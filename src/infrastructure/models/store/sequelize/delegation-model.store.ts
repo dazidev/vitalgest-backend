@@ -18,6 +18,7 @@ class Delegation extends Model<
 > {
   declare id: CreationOptional<string>;
   declare name: string;
+  declare identifier: CreationOptional<string | null>;
   declare municipality_id: ForeignKey<Municipality["id"]>;
   declare municipality?: NonAttribute<Municipality>;
   declare pharmacy?: NonAttribute<Pharmacy>;
@@ -31,7 +32,8 @@ Delegation.init(
       defaultValue: UUIDV4,
       allowNull: false,
     },
-    name: { type: DataTypes.STRING(100), allowNull: false },
+    name: { type: DataTypes.STRING(255), allowNull: false },
+    identifier: { type: DataTypes.STRING(20), allowNull: true, defaultValue: null },
     municipality_id: {
       type: DataTypes.BIGINT.UNSIGNED,
       allowNull: false,
@@ -44,13 +46,16 @@ Delegation.init(
     sequelize,
     modelName: "Delegation",
     tableName: "delegations",
+    charset: "utf8mb4",
+    collate: "utf8mb4_unicode_ci",
     timestamps: true,
     underscored: true,
     indexes: [
+      { fields: ["municipality_id"], name: "idx_delegations_municipality" },
       {
         unique: true,
-        fields: ["municipality_id"],
-        name: "uq_delegations_municipality",
+        fields: ["name"],
+        name: "uq_delegations_name",
       },
     ],
     // paranoid: true //* activa borrado lógico

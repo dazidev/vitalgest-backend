@@ -137,43 +137,80 @@
  * /api/delegations/create:
  *   post:
  *     summary: Crear delegación
+ *     description: >
+ *       Requiere municipalityId (ID interno). El nombre se genera con el municipio
+ *       y su estado. identifier es opcional y se coloca después del municipio,
+ *       por ejemplo Delegación Ameca SUR, Jalisco. Se admiten palabras, espacios y números, con un máximo de
+ *       20 caracteres. Los números conservan sus dígitos en el nombre. Se recortan espacios exteriores;
+ *       un valor omitido, null, vacío o compuesto de espacios se considera ausente.
+ *       El nombre final debe ser único, sin distinguir mayúsculas y minúsculas.
+ *       Puede haber varias delegaciones en un municipio con nombres diferentes.
+ *       Cada delegación crea automáticamente su propia farmacia en la misma transacción.
  *     tags: ['ENDPOINTS Gestión de delegaciones']
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [municipalityId]
+ *             properties:
+ *               municipalityId: { type: integer, minimum: 1, description: ID interno del municipio. }
+ *               identifier:
+ *                 oneOf:
+ *                   - { type: string, maxLength: 20, nullable: true }
+ *                   - { type: number }
+ *                 description: Texto o número de hasta 20 caracteres tras convertir a texto y recortar espacios. Opcional.
+ *                 example: SUR
  *           examples:
- *             request:
- *               value:
- *                 stateId: 1
- *                 stateName: "Jalisco"
- *                 municipalityId: 1
- *                 municipalityName: "Ameca"
+ *             withIdentifier:
+ *               value: { municipalityId: 1, identifier: SUR }
+ *             numericIdentifier:
+ *               value: { municipalityId: 1, identifier: 3 }
+ *             multiwordIdentifier:
+ *               value: { municipalityId: 1, identifier: Zona Sur }
+ *             withoutIdentifier:
+ *               value: { municipalityId: 1 }
  *     responses:
- *       201:
- *         description: Delegación creada
+ *       200:
+ *         description: Delegación creada. data mantiene el arreglo con el registro creado.
  *         content:
  *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id: { type: string, format: uuid }
+ *                       name: { type: string }
+ *                       municipality: { type: object }
+ *                       createdAt: { type: string, format: date-time }
+ *                       updatedAt: { type: string, format: date-time }
  *             examples:
  *               response:
  *                 value:
  *                   success: true
  *                   data:
- *                     id: "2a4ee64b-5108-4b1e-a779-aff4d291a766"
- *                     name: "Delegación Ameca, Jalisco"
- *                     state:
- *                       id: 1
- *                       name: "Jalisco"
- *                     municipality:
- *                       id: 1
- *                       name: "Ameca"
- *                     pharmacyId: "669ba7e8-1817-4536-b860-0a9440e970e2"
+ *                     - id: "2a4ee64b-5108-4b1e-a779-aff4d291a766"
+ *                       name: "Delegación Ameca SUR, Jalisco"
+ *                       municipality: {}
+ *                       createdAt: "2026-11-30T00:00:00.000Z"
+ *                       updatedAt: "2026-11-30T00:00:00.000Z"
  *       400:
- *         description: Datos inválidos
+ *         description: Datos inválidos, INVALID_DELEGATION_IDENTIFIER o DELEGATION_NAME_ALREADY_EXISTS.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             examples:
+ *               duplicateName:
+ *                 value: { success: false, error: DELEGATION_NAME_ALREADY_EXISTS }
+ *               invalidIdentifier:
+ *                 value: { success: false, error: INVALID_DELEGATION_IDENTIFIER }
  *       401:
  *         description: No autorizado
  *         content:
@@ -186,17 +223,24 @@
  * /api/delegations/edit/{id}:
  *   put:
  *     summary: Editar delegación
+ *     description: >
+ *       Cambia el municipio y regenera el nombre conservando el identificador opcional
+ *       registrado en la creación. El nombre final debe seguir siendo único.
+ *       Este endpoint no modifica identifier.
  *     tags: ['ENDPOINTS Gestión de delegaciones']
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [municipalityId]
+ *             properties:
+ *               municipalityId: { type: integer, minimum: 1 }
  *           examples:
  *             request:
  *               value:
- *                 name: "Delegación Ameca, Jalisco"
- *                 stateId: 1
  *                 municipalityId: 1
  *     responses:
  *       200:
@@ -208,7 +252,7 @@
  *                 value:
  *                   success: true
  *       400:
- *         description: Datos inválidos
+ *         description: Datos inválidos o DELEGATION_NAME_ALREADY_EXISTS si el nombre resultante ya está registrado.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }

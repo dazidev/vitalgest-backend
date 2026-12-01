@@ -5,12 +5,14 @@ type DelegationDtoProps = {
   id?: string;
   municipalityId?: number;
   pharmacyId?: string;
+  identifier?: string;
 };
 
 export class DelegationEntityDto {
   readonly id?: string;
   readonly municipalityId?: number;
   readonly pharmacyId?: string;
+  readonly identifier?: string;
 
   private constructor(props: DelegationDtoProps) {
     Object.assign(this, props);
@@ -25,7 +27,18 @@ export class DelegationEntityDto {
     if (!regularExp.numIntPositive.test(municipalityId))
       return [ERROR_CODES.INVALID_MUNICIPALITY];
 
-    return [undefined, new DelegationEntityDto({ municipalityId })];
+    let identifier: string | undefined;
+    if (object.identifier !== undefined && object.identifier !== null) {
+      const value = object.identifier;
+      if (typeof value !== "string" && (typeof value !== "number" || !Number.isFinite(value))) {
+        return [ERROR_CODES.INVALID_DELEGATION_IDENTIFIER];
+      }
+      identifier = String(value).trim().normalize("NFC") || undefined;
+      if (identifier && Array.from(identifier).length > 20) {
+        return [ERROR_CODES.INVALID_DELEGATION_IDENTIFIER];
+      }
+    }
+    return [undefined, new DelegationEntityDto({ municipalityId, identifier })];
   }
 
   static edit(object: { [key: string]: any }): [string?, DelegationEntityDto?] {

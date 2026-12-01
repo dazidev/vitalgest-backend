@@ -195,3 +195,132 @@ test("Swagger documents string INEGI codes in geographic catalogs and delegation
   }
   assert.equal(swaggerSpec.paths["/api/delegations/state/{stateId}/municipalities"].get.responses[200].content["application/json"].schema.type, "array");
 });
+
+test("delegation identifiers accept optional text or numbers up to 20 characters", () => {
+  const { DelegationEntityDto } = require("../src/application/dtos/delegation-entity.dto");
+  for (const [value, expected] of [[undefined, undefined], [null, undefined], ["", undefined], ["   ", undefined], [" SUR ", "SUR"], ["Zona Sur", "Zona Sur"], [3, "3"], [0, "0"], ["1".repeat(20), "1".repeat(20)]]) {
+    const [error, dto] = DelegationEntityDto.create({ municipalityId: 1, identifier: value });
+    assert.equal(error, undefined);
+    assert.equal(dto.identifier, expected);
+  }
+  for (const value of ["a".repeat(21), {}, [], false, Infinity, NaN]) {
+    assert.equal(DelegationEntityDto.create({ municipalityId: 1, identifier: value })[0], "INVALID_DELEGATION_IDENTIFIER");
+  }
+});
+
+test("delegation creation formats identifiers, preserves the response and rolls back name collisions", async (t) => {
+  const { DelegationsService } = require("../src/presentation/services/delegations.service");
+  const { DelegationEntityDto } = require("../src/application/dtos/delegation-entity.dto");
+  const { Municipality, Delegation, Pharmacy } = require("../src/infrastructure/models/store/models.store");
+  const { sequelize } = require("../src/infrastructure/config/sequelize.adapter");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { UniqueConstraintError } = require("sequelize");
+  const actor = { id: "11111111-1111-4111-8111-111111111111", role: "general_admin", delegationId: "d" };
+  for (const [identifier, suffix, duplicate] of [[undefined, "", false], [" SUR ", " SUR", false], ["Zona Sur", " Zona Sur", false], [3, " 3", false], ["sur", " sur", true], [undefined, "", true]]) {
+    await t.test(`${String(identifier)} duplicate=${duplicate}`, async (t) => {
+      const tx = { LOCK: { UPDATE: "UPDATE" }, commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+      t.mock.method(sequelize, "transaction", async () => tx);
+      t.mock.method(Municipality, "findOne", async () => ({ name: "Ameca", state: { name: "Jalisco" } }));
+      t.mock.method(Delegation, "create", async (values, options) => {
+        assert.equal(options.transaction, tx);
+        assert.equal(values.name, `Delegación Ameca${suffix}, Jalisco`);
+        if (duplicate) throw new UniqueConstraintError({ message: "Duplicate name", errors: [] });
+        return { id: "22222222-2222-4222-8222-222222222222", ...values };
+      });
+      const pharmacy = t.mock.method(Pharmacy, "create", async (values) => {
+        assert.equal(values.delegation_id, "22222222-2222-4222-8222-222222222222");
+        return { id: "pharmacy" };
+      });
+      const logs = t.mock.method(LogsService.prototype, "create", async () => {});
+      const [, dto] = DelegationEntityDto.create({ municipalityId: 1, identifier });
+      const service = new DelegationsService();
+      if (duplicate) {
+        await assert.rejects(service.createDelegation(actor, dto, actor.id), (error) => error === "DELEGATION_NAME_ALREADY_EXISTS");
+        assert.equal(tx.rollback.mock.callCount(), 1);
+        assert.equal(tx.commit.mock.callCount(), 0);
+        assert.equal(pharmacy.mock.callCount(), 0);
+        assert.equal(logs.mock.callCount(), 0);
+      } else {
+        const response = JSON.parse(JSON.stringify(await service.createDelegation(actor, dto, actor.id)));
+        assert.equal(response.success, true);
+        assert.equal(Array.isArray(response.data), true);
+        assert.equal(response.data[0].name, `Delegación Ameca${suffix}, Jalisco`);
+        assert.equal(Object.hasOwn(response.data[0], "identifier"), false);
+        assert.equal(tx.commit.mock.callCount(), 1);
+        assert.equal(tx.rollback.mock.callCount(), 0);
+      }
+    });
+  }
+});
+
+test("editing a delegation preserves its stored identifier and handles duplicate target names", async (t) => {
+  const { DelegationsService } = require("../src/presentation/services/delegations.service");
+  const { Municipality, Delegation } = require("../src/infrastructure/models/store/models.store");
+  const { sequelize } = require("../src/infrastructure/config/sequelize.adapter");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { UniqueConstraintError } = require("sequelize");
+  const actor = { id: "11111111-1111-4111-8111-111111111111", role: "general_admin", delegationId: "d" };
+  for (const duplicate of [false, true]) {
+    await t.test(`duplicate=${duplicate}`, async (t) => {
+      const tx = { LOCK: { UPDATE: "UPDATE" }, commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+      t.mock.method(sequelize, "transaction", async () => tx);
+      t.mock.method(Municipality, "findOne", async () => ({ name: "Tala", state: { name: "Jalisco" } }));
+      t.mock.method(Delegation, "findOne", async () => ({
+        id: "22222222-2222-4222-8222-222222222222", name: "Delegación Ameca Zona Sur, Jalisco", identifier: "Zona Sur", municipality_id: 1,
+        update: async (values) => {
+          assert.equal(values.name, "Delegación Tala Zona Sur, Jalisco");
+          if (duplicate) throw new UniqueConstraintError({ message: "Duplicate name", errors: [] });
+        },
+      }));
+      t.mock.method(LogsService.prototype, "create", async () => {});
+      const service = new DelegationsService();
+      const operation = service.editDelegation(actor, { id: "22222222-2222-4222-8222-222222222222", municipalityId: 2 }, actor.id);
+      if (duplicate) {
+        await assert.rejects(operation, (error) => error === "DELEGATION_NAME_ALREADY_EXISTS");
+        assert.equal(tx.rollback.mock.callCount(), 1);
+      } else assert.deepEqual(await operation, { success: true });
+    });
+  }
+});
+
+test("Swagger describes optional 20-character identifiers and the actual creation response", () => {
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const operation = swaggerSpec.paths["/api/delegations/create"].post;
+  const body = operation.requestBody.content["application/json"].schema;
+  assert.deepEqual(body.required, ["municipalityId"]);
+  assert.equal(body.properties.identifier.oneOf[0].maxLength, 20);
+  assert.equal(body.properties.identifier.oneOf[1].type, "number");
+  assert.equal(operation.responses[200].content["application/json"].schema.properties.data.type, "array");
+  assert.ok(operation.responses[400].description.includes("DELEGATION_NAME_ALREADY_EXISTS"));
+});
+
+test("delegation migration adds name uniqueness before removing municipality uniqueness", async () => {
+  const migration = require("../src/infrastructure/models/store/sequelize/client/migrations/20261130000001-add-delegation-identifier.js");
+  const Sequelize = require("sequelize");
+  const columns = {};
+  const indexes = [{ name: "uq_delegations_municipality", unique: true, fields: [{ attribute: "municipality_id" }] }];
+  const events = [];
+  const queryInterface = {
+    sequelize: { query: async (sql) => { assert.match(sql, /utf8mb4_unicode_ci/); } },
+    describeTable: async () => columns,
+    addColumn: async (_table, name, definition) => {
+      assert.equal(definition.type.options.length, 20);
+      assert.equal(definition.defaultValue, null);
+      columns[name] = definition;
+    },
+    showIndex: async () => [...indexes],
+    addIndex: async (_table, fields, options) => {
+      events.push(options.name);
+      indexes.push({ ...options, fields: fields.map((attribute) => ({ attribute })) });
+    },
+    removeIndex: async (_table, name) => {
+      assert.ok(indexes.some((index) => index.name === "uq_delegations_name" && index.unique));
+      assert.ok(indexes.some((index) => index.name === "idx_delegations_municipality"));
+      events.push(name);
+      indexes.splice(indexes.findIndex((index) => index.name === name), 1);
+    },
+  };
+  await migration.up(queryInterface, Sequelize);
+  await migration.up(queryInterface, Sequelize);
+  assert.deepEqual(events, ["uq_delegations_name", "idx_delegations_municipality", "uq_delegations_municipality"]);
+});

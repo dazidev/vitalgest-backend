@@ -16,7 +16,7 @@ import {
   State,
   User,
 } from "../../infrastructure";
-import { Transaction } from "sequelize";
+import { Transaction, UniqueConstraintError } from "sequelize";
 import { LogEntityDto, PaginationDto } from "../../application";
 import { LogsService } from "./logs.service";
 
@@ -59,6 +59,7 @@ export class DelegationsService implements DelegationsServiceInterface {
     _actor: AccessContext,
     municipalityId: number,
     transaction?: Transaction,
+    identifier?: string | null,
   ): Promise<string | false> {
 
     const municipality = await Municipality.findOne({
@@ -74,7 +75,7 @@ export class DelegationsService implements DelegationsServiceInterface {
 
     if (!municipality) return false;
 
-    const name = `Delegación ${municipality.name}, ${municipality.state?.name}`;
+    const name = `Delegación ${municipality.name}${identifier ? ` ${identifier}` : ""}, ${municipality.state?.name}`;
 
     return name;
   }
@@ -145,20 +146,21 @@ export class DelegationsService implements DelegationsServiceInterface {
     userId: string,
   ): Promise<object> {
 
-    const { municipalityId } = delegationEntity;
+    const { municipalityId, identifier } = delegationEntity;
 
     let tx: Transaction | undefined;
 
     try {
       tx = await sequelize.transaction();
 
-      const name = await this.getDelegationName(actor, Number(municipalityId), tx);
+      const name = await this.getDelegationName(actor, Number(municipalityId), tx, identifier);
 
       if (!name) throw ERROR_CODES.MUNICIPALITY_NOT_FOUND;
 
       const delegation = await Delegation.create(
         {
           name,
+          identifier: identifier || null,
           municipality_id: Number(municipalityId),
         },
         { transaction: tx },
@@ -200,6 +202,8 @@ export class DelegationsService implements DelegationsServiceInterface {
 
       if (typeof error === "string") throw error;
 
+      if (error instanceof UniqueConstraintError) throw ERROR_CODES.DELEGATION_NAME_ALREADY_EXISTS;
+
       throw ERROR_CODES.INSERT_FAILED;
     }
   }
@@ -227,7 +231,7 @@ export class DelegationsService implements DelegationsServiceInterface {
 
       const newMunicipalityId = Number(municipalityId);
 
-      const name = await this.getDelegationName(actor, newMunicipalityId, tx);
+      const name = await this.getDelegationName(actor, newMunicipalityId, tx, delegation.identifier);
 
       if (!name) throw ERROR_CODES.MUNICIPALITY_NOT_FOUND;
 
@@ -284,6 +288,8 @@ export class DelegationsService implements DelegationsServiceInterface {
       if (tx) await tx.rollback();
 
       if (typeof error === "string") throw error;
+
+      if (error instanceof UniqueConstraintError) throw ERROR_CODES.DELEGATION_NAME_ALREADY_EXISTS;
 
       throw ERROR_CODES.UPDATE_FAILED;
     }
