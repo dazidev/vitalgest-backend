@@ -44,6 +44,7 @@ const mapDelegationRow = (r: any): object => ({
   municipality: {
     id: r.municipality?.id,
     name: r.municipality?.name,
+    inegi_code: r.municipality?.inegi_code,
   },
   state: r.municipality?.state,
   pharmacy: r.pharmacy,
@@ -89,13 +90,14 @@ export class DelegationsService implements DelegationsServiceInterface {
       states.map(async (state) => {
         const municipalities = await Municipality.findAll({
           where: { state_id: state.id },
-          attributes: ["id", "name"],
+          attributes: ["id", "name", "inegi_code"],
           order: [["name", "ASC"]],
         });
 
         return {
           id: state.id,
           name: state.name,
+          inegi_code: state.inegi_code,
           municipalities: municipalities, // opcional
         };
       }),
@@ -127,8 +129,10 @@ export class DelegationsService implements DelegationsServiceInterface {
     const formatMunicipalities = municipalities.map((m) => ({
       id: m.id,
       name: m.name,
+      inegi_code: m.inegi_code,
       state: {
         id: m.state_id,
+        inegi_code: exists.inegi_code,
       },
     }));
 
@@ -348,8 +352,8 @@ export class DelegationsService implements DelegationsServiceInterface {
         {
           model: Municipality,
           as: "municipality",
-          attributes: ["id", "name"],
-          include: [{ model: State, as: "state", attributes: ["id", "name"] }],
+          attributes: ["id", "name", "inegi_code"],
+          include: [{ model: State, as: "state", attributes: ["id", "name", "inegi_code"] }],
         },
         { model: Pharmacy, as: "pharmacy", attributes: ["id"] },
       ],
@@ -376,8 +380,8 @@ export class DelegationsService implements DelegationsServiceInterface {
         {
           model: Municipality,
           as: "municipality",
-          attributes: ["id", "name"],
-          include: [{ model: State, as: "state", attributes: ["id", "name"] }],
+          attributes: ["id", "name", "inegi_code"],
+          include: [{ model: State, as: "state", attributes: ["id", "name", "inegi_code"] }],
         },
         { model: Pharmacy, as: "pharmacy", attributes: ["id"] },
       ],

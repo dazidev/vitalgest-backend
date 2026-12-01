@@ -118,3 +118,80 @@ test("geography schema upgrade is repeatable and only adds nullable unique offic
   assert.equal(indexes.states.length, 1);
   assert.equal(indexes.municipalities.length, 1);
 });
+
+test("delegation geographic catalogs expose official codes while keeping internal IDs and envelopes", async (t) => {
+  const { DelegationsService } = require("../src/presentation/services/delegations.service");
+  const { State, Municipality } = require("../src/infrastructure/models/store/models.store");
+  const state = { id: 7, name: "Aguascalientes", inegi_code: "01" };
+  const municipality = { id: 99, name: "Aguascalientes", inegi_code: "01001", state_id: 7 };
+  t.mock.method(State, "findAll", async () => [state]);
+  t.mock.method(State, "findOne", async (options) => {
+    assert.deepEqual(options.where, { id: state.id });
+    return state;
+  });
+  t.mock.method(Municipality, "findAll", async (options) => {
+    assert.deepEqual(options.where, { state_id: state.id });
+    if (options.attributes) assert.ok(options.attributes.includes("inegi_code"));
+    return [municipality];
+  });
+  const service = new DelegationsService();
+  const states = await service.getStates();
+  assert.equal(states.success, true);
+  assert.equal(states.data[0].id, 7);
+  assert.equal(states.data[0].inegi_code, "01");
+  assert.equal(states.data[0].municipalities[0].id, 99);
+  assert.equal(states.data[0].municipalities[0].inegi_code, "01001");
+  const municipalities = await service.getMunicipalities(7);
+  assert.deepEqual(municipalities, [{ id: 99, name: "Aguascalientes", inegi_code: "01001", state: { id: 7, inegi_code: "01" } }]);
+});
+
+test("single and paginated delegations return both geographic codes without changing their scope or shape", async (t) => {
+  const { DelegationsService } = require("../src/presentation/services/delegations.service");
+  const { Delegation } = require("../src/infrastructure/models/store/models.store");
+  const { Op } = require("sequelize");
+  const id = "11111111-1111-4111-8111-111111111111";
+  const row = {
+    id, name: "Delegación Aguascalientes, Aguascalientes",
+    municipality: { id: 99, name: "Aguascalientes", inegi_code: "01001", state: { id: 7, name: "Aguascalientes", inegi_code: "01" } },
+    pharmacy: { id: "pharmacy" }, createdAt: new Date(), updatedAt: new Date(),
+  };
+  const actor = { id: "user", role: "admin", delegationId: id };
+  const validate = (options) => {
+    assert.deepEqual(options.where[Op.and][1], { id });
+    const municipality = options.include.find((entry) => entry.as === "municipality");
+    assert.ok(municipality.attributes.includes("inegi_code"));
+    assert.ok(municipality.include[0].attributes.includes("inegi_code"));
+  };
+  t.mock.method(Delegation, "findOne", async (options) => { validate(options); return row; });
+  t.mock.method(Delegation, "findAndCountAll", async (options) => {
+    validate(options);
+    assert.equal(options.limit, 1);
+    assert.equal(options.offset, 0);
+    return { count: 5, rows: [row] };
+  });
+  const service = new DelegationsService();
+  const single = await service.getDelegation(actor, id);
+  const many = await service.getDelegations(actor, { limit: 1, offset: 0 });
+  assert.equal(single.success, true);
+  assert.equal(single.data.municipality.inegi_code, "01001");
+  assert.equal(single.data.state.inegi_code, "01");
+  assert.deepEqual(many, { success: true, data: [single.data], total: 5 });
+  assert.equal(single.data.municipality.id, 99);
+  assert.equal(single.data.state.id, 7);
+  assert.deepEqual(single.data.pharmacy, row.pharmacy);
+});
+
+test("Swagger documents string INEGI codes in geographic catalogs and delegation responses", () => {
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const schemas = swaggerSpec.components.schemas;
+  assert.equal(schemas.DelegationStateGeography.properties.inegi_code.type, "string");
+  assert.equal(schemas.DelegationStateGeography.properties.inegi_code.example, "01");
+  assert.equal(schemas.DelegationMunicipalityGeography.properties.inegi_code.example, "01001");
+  for (const path of ["/api/delegations/states", "/api/delegations/state/{stateId}/municipalities", "/api/delegations/many", "/api/delegations/one/{id}"]) {
+    const operation = swaggerSpec.paths[path].get;
+    assert.match(operation.description, /INEGI|inegi_code/);
+    const schema = operation.responses[200].content["application/json"].schema;
+    assert.ok(JSON.stringify(schema).includes("DelegationMunicipalityGeography"));
+  }
+  assert.equal(swaggerSpec.paths["/api/delegations/state/{stateId}/municipalities"].get.responses[200].content["application/json"].schema.type, "array");
+});

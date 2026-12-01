@@ -1,8 +1,37 @@
 /**
  * @openapi
+ * components:
+ *   schemas:
+ *     DelegationStateGeography:
+ *       type: object
+ *       properties:
+ *         id: { type: integer, description: ID interno del estado. }
+ *         name: { type: string }
+ *         inegi_code:
+ *           type: string
+ *           nullable: true
+ *           pattern: '^[0-9]{2}$'
+ *           description: Clave oficial INEGI del estado, independiente del ID interno. Conserva los ceros iniciales.
+ *           example: '01'
+ *     DelegationMunicipalityGeography:
+ *       type: object
+ *       properties:
+ *         id: { type: integer, description: ID interno del municipio. }
+ *         name: { type: string }
+ *         inegi_code:
+ *           type: string
+ *           nullable: true
+ *           pattern: '^[0-9]{5}$'
+ *           description: Clave oficial INEGI del municipio o demarcación (entidad y municipio), independiente del ID interno.
+ *           example: '01001'
+ */
+
+/**
+ * @openapi
  * /api/delegations/states:
  *   get:
  *     summary: Obtener estados
+ *     description: Las claves inegi_code son textos oficiales de INEGI (2 dígitos para estados y 5 para municipios), independientes del id interno. Se conservan los ceros iniciales.
  *     tags: ['ENDPOINTS Gestión de delegaciones']
  *     security: [{ bearerAuth: [] }]
  *     responses:
@@ -10,6 +39,20 @@
  *         description: Estados encontrados
  *         content:
  *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     allOf:
+ *                       - $ref: '#/components/schemas/DelegationStateGeography'
+ *                       - type: object
+ *                         properties:
+ *                           municipalities:
+ *                             type: array
+ *                             items: { $ref: '#/components/schemas/DelegationMunicipalityGeography' }
  *             examples:
  *               response:
  *                 value:
@@ -17,16 +60,14 @@
  *                   data:
  *                     - id: 1
  *                       name: "Jalisco"
+ *                       inegi_code: "14"
  *                       municipalities:
  *                         - id: 1
  *                           name: "Ameca"
+ *                           inegi_code: "14006"
  *                         - id: 2
  *                           name: "Tala"
- *                     - id: 2
- *                       name: "San Luis Potosí"
- *                       municipalities:
- *                         - id: null
- *                           name: null
+ *                           inegi_code: "14083"
  *       404:
  *         description: No se encontraron estados
  *         content:
@@ -44,6 +85,13 @@
  * /api/delegations/state/{stateId}/municipalities:
  *   get:
  *     summary: Obtener municipios según estado
+ *     description: stateId es el ID interno del estado, no su clave INEGI. La respuesta es un arreglo de municipios con su clave oficial y la del estado.
+ *     parameters:
+ *       - in: path
+ *         name: stateId
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *         description: ID interno del estado.
  *     tags: ['ENDPOINTS Gestión de delegaciones']
  *     security: [{ bearerAuth: [] }]
  *     responses:
@@ -51,16 +99,27 @@
  *         description: Municipios encontrados
  *         content:
  *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 allOf:
+ *                   - $ref: '#/components/schemas/DelegationMunicipalityGeography'
+ *                   - type: object
+ *                     properties:
+ *                       state:
+ *                         type: object
+ *                         properties:
+ *                           id: { type: integer }
+ *                           inegi_code: { type: string, nullable: true, pattern: '^[0-9]{2}$', example: '14' }
  *             examples:
  *               response:
  *                 value:
- *                   success: true
- *                   data:
- *                     - id: 1
- *                       name: "Ameca"
- *                       state:
- *                         id: 1
- *
+ *                   - id: 1
+ *                     name: "Ameca"
+ *                     inegi_code: "14006"
+ *                     state:
+ *                       id: 1
+ *                       inegi_code: "14"
  *       404:
  *         description: No se encontraron municipios
  *         content:
@@ -194,7 +253,8 @@
  *   get:
  *     summary: Obtener delegaciones
  *     description: >
- *       Obtiene la lista de delegaciones registradas.
+ *       Obtiene la lista de delegaciones registradas, con inegi_code en municipality y state.
+ *       Las claves oficiales son textos y no sustituyen a los identificadores internos.
  *       Permite aplicar paginación mediante limit y offset.
  *       Si no se envían parámetros de paginación, devuelve todas las
  *       delegaciones. La propiedad total indica la cantidad de
@@ -248,19 +308,9 @@
  *                       name:
  *                         type: string
  *                       municipality:
- *                         type: object
- *                         properties:
- *                           id:
- *                             type: integer
- *                           name:
- *                             type: string
+ *                         $ref: '#/components/schemas/DelegationMunicipalityGeography'
  *                       state:
- *                         type: object
- *                         properties:
- *                           id:
- *                             type: integer
- *                           name:
- *                             type: string
+ *                         $ref: '#/components/schemas/DelegationStateGeography'
  *                       pharmacy:
  *                         type: object
  *                         nullable: true
@@ -295,9 +345,11 @@
  *                       municipality:
  *                         id: 1
  *                         name: "Ameca"
+ *                         inegi_code: "14006"
  *                       state:
  *                         id: 1
  *                         name: "Jalisco"
+ *                         inegi_code: "14"
  *                       pharmacy:
  *                         id: "258a3b7d-782f-4615-a2f1-21c1f50e7255"
  *                     - id: "63a5ed18-6bf9-4df8-a193-426d73d82dab"
@@ -307,9 +359,11 @@
  *                       municipality:
  *                         id: 2
  *                         name: "Guadalajara"
+ *                         inegi_code: "14039"
  *                       state:
  *                         id: 1
  *                         name: "Jalisco"
+ *                         inegi_code: "14"
  *                       pharmacy:
  *                         id: "7acb4ad2-3215-4e69-984e-821c36c341d8"
  *                   total: 2
@@ -327,9 +381,11 @@
  *                       municipality:
  *                         id: 2
  *                         name: "Guadalajara"
+ *                         inegi_code: "14039"
  *                       state:
  *                         id: 1
  *                         name: "Jalisco"
+ *                         inegi_code: "14"
  *                       pharmacy:
  *                         id: "7acb4ad2-3215-4e69-984e-821c36c341d8"
  *                   total: 2
@@ -368,6 +424,7 @@
  * /api/delegations/one/{id}:
  *   get:
  *     summary: Obtener delegación
+ *     description: Incluye la clave oficial inegi_code como texto dentro de municipality y state, conservando los IDs internos.
  *     tags: ['ENDPOINTS Gestión de delegaciones']
  *     security: [{ bearerAuth: [] }]
  *     responses:
@@ -375,6 +432,24 @@
  *         description: Delegación obtenida
  *         content:
  *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id: { type: string, format: uuid }
+ *                     name: { type: string }
+ *                     municipality: { $ref: '#/components/schemas/DelegationMunicipalityGeography' }
+ *                     state: { $ref: '#/components/schemas/DelegationStateGeography' }
+ *                     pharmacy:
+ *                       type: object
+ *                       nullable: true
+ *                       properties:
+ *                         id: { type: string, format: uuid }
+ *                     createdAt: { type: string, format: date-time }
+ *                     updatedAt: { type: string, format: date-time }
  *             examples:
  *               response:
  *                 value:
@@ -387,9 +462,11 @@
  *                     municipality:
  *                       id: 1
  *                       name: "Ameca"
+ *                       inegi_code: "14006"
  *                     state:
  *                       id: 1
  *                       name: "Jalisco"
+ *                       inegi_code: "14"
  *                     pharmacy:
  *                       id: "258a3b7d-782f-4615-a2f1-21c1f50e7255"
  *       400:
