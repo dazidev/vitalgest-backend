@@ -188,6 +188,7 @@
  *                     properties:
  *                       id: { type: string, format: uuid }
  *                       name: { type: string }
+ *                       identifier: { type: string, nullable: true, maxLength: 20, description: Identificador opcional; null si no existe. }
  *                       municipality: { type: object }
  *                       createdAt: { type: string, format: date-time }
  *                       updatedAt: { type: string, format: date-time }
@@ -198,6 +199,7 @@
  *                   data:
  *                     - id: "2a4ee64b-5108-4b1e-a779-aff4d291a766"
  *                       name: "Delegación Ameca SUR, Jalisco"
+ *                       identifier: "SUR"
  *                       municipality: {}
  *                       createdAt: "2026-11-30T00:00:00.000Z"
  *                       updatedAt: "2026-11-30T00:00:00.000Z"
@@ -224,9 +226,12 @@
  *   put:
  *     summary: Editar delegación
  *     description: >
- *       Cambia el municipio y regenera el nombre conservando el identificador opcional
- *       registrado en la creación. El nombre final debe seguir siendo único.
- *       Este endpoint no modifica identifier.
+ *       Permite cambiar municipalityId e identifier. El nombre se regenera como
+ *       Delegación {municipio} {identifier}, {estado}, omitiendo el identificador si está vacío.
+ *       Si identifier no se envía, conserva el actual; null, vacío o solo espacios lo elimina.
+ *       Admite texto o números, hasta 20 caracteres tras recortar espacios exteriores.
+ *       El nombre final debe ser único, incluso al cambiar solo el identificador,
+ *       sin distinguir mayúsculas y minúsculas. Un conflicto no modifica la delegación.
  *     tags: ['ENDPOINTS Gestión de delegaciones']
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -238,10 +243,21 @@
  *             required: [municipalityId]
  *             properties:
  *               municipalityId: { type: integer, minimum: 1 }
+ *               identifier:
+ *                 oneOf:
+ *                   - { type: string, maxLength: 20, nullable: true }
+ *                   - { type: number }
+ *                 description: Omitir para conservar; null o vacío para quitar. Hasta 20 caracteres.
+ *                 example: Zona Sur
  *           examples:
- *             request:
- *               value:
- *                 municipalityId: 1
+ *             preserveIdentifier:
+ *               value: { municipalityId: 1 }
+ *             changeIdentifier:
+ *               value: { municipalityId: 1, identifier: Zona Sur }
+ *             numericIdentifier:
+ *               value: { municipalityId: 1, identifier: 3 }
+ *             removeIdentifier:
+ *               value: { municipalityId: 1, identifier: null }
  *     responses:
  *       200:
  *         description: Delegación actualizada
@@ -252,10 +268,15 @@
  *                 value:
  *                   success: true
  *       400:
- *         description: Datos inválidos o DELEGATION_NAME_ALREADY_EXISTS si el nombre resultante ya está registrado.
+ *         description: INVALID_DELEGATION_IDENTIFIER si el identificador no es válido; DELEGATION_NAME_ALREADY_EXISTS si el nombre resultante pertenece a otra delegación; otros errores de datos inválidos.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             examples:
+ *               duplicateName:
+ *                 value: { success: false, error: DELEGATION_NAME_ALREADY_EXISTS }
+ *               invalidIdentifier:
+ *                 value: { success: false, error: INVALID_DELEGATION_IDENTIFIER }
  *       401:
  *         description: No autorizado
  *         content:
@@ -351,6 +372,11 @@
  *                         format: uuid
  *                       name:
  *                         type: string
+ *                       identifier:
+ *                         type: string
+ *                         nullable: true
+ *                         maxLength: 20
+ *                         description: Identificador opcional; null si no existe.
  *                       municipality:
  *                         $ref: '#/components/schemas/DelegationMunicipalityGeography'
  *                       state:
@@ -384,6 +410,7 @@
  *                   data:
  *                     - id: "2a4ee64b-5108-4b1e-a779-aff4d291a766"
  *                       name: "Delegación Ameca, Jalisco"
+ *                       identifier: null
  *                       createdAt: "2025-11-07T19:43:15.000Z"
  *                       updatedAt: "2025-11-07T19:43:15.000Z"
  *                       municipality:
@@ -398,6 +425,7 @@
  *                         id: "258a3b7d-782f-4615-a2f1-21c1f50e7255"
  *                     - id: "63a5ed18-6bf9-4df8-a193-426d73d82dab"
  *                       name: "Delegación Guadalajara, Jalisco"
+ *                       identifier: null
  *                       createdAt: "2025-11-08T10:30:00.000Z"
  *                       updatedAt: "2025-11-08T10:30:00.000Z"
  *                       municipality:
@@ -420,6 +448,7 @@
  *                   data:
  *                     - id: "63a5ed18-6bf9-4df8-a193-426d73d82dab"
  *                       name: "Delegación Guadalajara, Jalisco"
+ *                       identifier: null
  *                       createdAt: "2025-11-08T10:30:00.000Z"
  *                       updatedAt: "2025-11-08T10:30:00.000Z"
  *                       municipality:
@@ -485,6 +514,7 @@
  *                   properties:
  *                     id: { type: string, format: uuid }
  *                     name: { type: string }
+ *                     identifier: { type: string, nullable: true, maxLength: 20, description: Identificador opcional; null si no existe. }
  *                     municipality: { $ref: '#/components/schemas/DelegationMunicipalityGeography' }
  *                     state: { $ref: '#/components/schemas/DelegationStateGeography' }
  *                     pharmacy:
@@ -501,6 +531,7 @@
  *                   data:
  *                     id: "2a4ee64b-5108-4b1e-a779-aff4d291a766"
  *                     name: "Delegación Ameca, Jalisco"
+ *                     identifier: null
  *                     createdAt: "2025-11-07T19:43:15.000Z"
  *                     updatedAt: "2025-11-07T19:43:15.000Z"
  *                     municipality:

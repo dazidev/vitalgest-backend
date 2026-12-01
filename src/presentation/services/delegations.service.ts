@@ -41,6 +41,7 @@ const mapUserRow = (r: any): object => ({
 const mapDelegationRow = (r: any): object => ({
   id: r.id,
   name: r.name,
+  identifier: r.identifier ?? null,
   municipality: {
     id: r.municipality?.id,
     name: r.municipality?.name,
@@ -214,7 +215,7 @@ export class DelegationsService implements DelegationsServiceInterface {
     userId: string,
   ): Promise<object> {
     const scope = new DelegationScope(actor);
-    const { id, municipalityId } = delegationEntity;
+    const { id, municipalityId, identifier } = delegationEntity;
 
     let tx: Transaction | undefined;
 
@@ -231,11 +232,15 @@ export class DelegationsService implements DelegationsServiceInterface {
 
       const newMunicipalityId = Number(municipalityId);
 
-      const name = await this.getDelegationName(actor, newMunicipalityId, tx, delegation.identifier);
+      const nextIdentifier = identifier === undefined ? delegation.identifier ?? null : identifier;
+      const name = await this.getDelegationName(actor, newMunicipalityId, tx, nextIdentifier);
 
       if (!name) throw ERROR_CODES.MUNICIPALITY_NOT_FOUND;
 
       const changes: string[] = [];
+      if ((delegation.identifier ?? null) !== nextIdentifier) {
+        changes.push(`identificador: ${delegation.identifier ?? "vacío"} -> ${nextIdentifier ?? "vacío"}`);
+      }
 
       if (delegation.name !== name) {
         changes.push(`nombre: ${delegation.name} -> ${name}`);
@@ -259,6 +264,7 @@ export class DelegationsService implements DelegationsServiceInterface {
       await delegation.update(
         {
           name,
+          identifier: nextIdentifier,
           municipality_id: newMunicipalityId,
         },
         { transaction: tx },

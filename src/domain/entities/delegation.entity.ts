@@ -3,7 +3,7 @@ export class DelegationEntity {
     public id?: string,
     public municipalityId?: number,
     public pharmacyId?: string,
-    public identifier?: string
+    public identifier?: string | null
   ) {}
 
   static fromObject(object: { [key: string]: any }) {

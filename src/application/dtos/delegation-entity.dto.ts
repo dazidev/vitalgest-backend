@@ -5,14 +5,14 @@ type DelegationDtoProps = {
   id?: string;
   municipalityId?: number;
   pharmacyId?: string;
-  identifier?: string;
+  identifier?: string | null;
 };
 
 export class DelegationEntityDto {
   readonly id?: string;
   readonly municipalityId?: number;
   readonly pharmacyId?: string;
-  readonly identifier?: string;
+  readonly identifier?: string | null;
 
   private constructor(props: DelegationDtoProps) {
     Object.assign(this, props);
@@ -46,11 +46,11 @@ export class DelegationEntityDto {
 
     if (!id) return [ERROR_CODES.MISSING_DELEGATION_ID];
     if (!regularExp.uuid.test(id)) return [ERROR_CODES.INVALID_DELEGATION_ID];
-    if (!municipalityId) return [ERROR_CODES.MISSING_MUNICIPALITY];
-    if (!regularExp.numIntPositive.test(municipalityId))
-      return [ERROR_CODES.INVALID_MUNICIPALITY];
+    const [error, normalized] = this.create(object);
+    if (error) return [error];
 
-    return [undefined, new DelegationEntityDto({ id, municipalityId })];
+    const identifier = object.identifier === undefined ? undefined : normalized!.identifier ?? null;
+    return [undefined, new DelegationEntityDto({ id, municipalityId, identifier })];
   }
 
   static delete(object: {
