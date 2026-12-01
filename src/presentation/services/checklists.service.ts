@@ -674,6 +674,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       const ambulance = await Ambulance.findOne({
         where: scope.where("Ambulance", { id: ambulanceId }),
         transaction: tx,
+        lock: tx.LOCK.UPDATE,
       });
 
       if (!ambulance) throw ERROR_CODES.AMBULANCE_NOT_FOUND;
@@ -695,16 +696,22 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (exists) throw ERROR_CODES.CHECKLIST_ALREADY_EXISTS;
 
+      const previousKm = ambulance.km;
+      const nextKm = Number(km!);
+      if (nextKm <= previousKm) throw ERROR_CODES.KM_NOT_GREATER_THAN_CURRENT;
+
       const checklist = await ChecklistAmbulance.create(
         {
           ambulance_id: ambulanceId!,
           shift_id: shiftId!,
           time: getCurrentTime(),
-          km: Number(km!),
+          km: nextKm,
           gas_path: "sin utilizar",
         },
         { transaction: tx },
       );
+
+      await ambulance.update({ km: nextKm }, { transaction: tx });
 
       const [logError, logDto] = LogEntityDto.create({
         userId,
@@ -715,7 +722,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
           `Se creó el checklist de ambulancia ${checklist.id}. ` +
           `Ambulancia: ${ambulance.number} (${ambulance.id}). ` +
           `Turno: ${shift.id}. ` +
-          `Kilometraje: ${checklist.km}. ` +
+          `Kilometraje: ${previousKm} -> ${checklist.km}. ` +
           `Hora registrada: ${checklist.time}.`,
       });
 

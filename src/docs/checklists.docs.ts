@@ -87,6 +87,14 @@
  * /api/checklists/ambulance/create:
  *   post:
  *     summary: Crear checklist de ambulancia
+ *     description: >
+ *       km es obligatorio, entero positivo y debe ser estrictamente mayor que
+ *       el kilometraje actual de la ambulancia. No se permiten lecturas iguales ni menores.
+ *       Se bloquea la ambulancia mientras se valida y, en la misma transacción, se crea
+ *       el checklist y se actualiza ambulance.km. Si falla una operación, no se guarda ninguna.
+ *       El km del checklist conserva su lectura histórica; ambulance.km muestra la última
+ *       lectura aceptada. Dos solicitudes simultáneas validan contra el último valor confirmado.
+ *       No cambian las rutas, parámetros ni la estructura de la respuesta exitosa.
  *     tags:
  *     - ENDPOINTS Gestión de Checklists
  *     requestBody:
@@ -108,9 +116,11 @@
  *                 format: uuid
  *               km:
  *                 type: integer
- *                 minimum: 0
+ *                 minimum: 1
+ *                 maximum: 4294967295
+ *                 description: Debe ser estrictamente mayor que ambulance.km.
  *     responses:
- *       '201':
+ *       '200':
  *         description: Checklist creado
  *         content:
  *           application/json:
@@ -124,11 +134,20 @@
  *                 km: 12345
  *                 gas_path: sin utilizar
  *       '400':
- *         description: Solicitud inválida
+ *         description: >
+ *           KM_NOT_GREATER_THAN_CURRENT si km es menor o igual al kilometraje actual.
+ *           MISSING_KM si falta; INVALID_KM si es negativo, cero, fraccionario,
+ *           no numérico o excede 4294967295. También conserva los errores de relaciones
+ *           o checklist duplicado existentes.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               mileageNotIncreased:
+ *                 value: { success: false, error: KM_NOT_GREATER_THAN_CURRENT }
+ *               invalidMileage:
+ *                 value: { success: false, error: INVALID_KM }
  *       '401':
  *         description: No autorizado
  *         content:

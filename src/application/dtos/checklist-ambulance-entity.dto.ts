@@ -42,7 +42,11 @@ export class CheckListAmbulanceEntityDto {
       return ERROR_CODES.MISSING_KM;
 
     const kmNum = typeof km === "number" ? km : Number(km);
-    if (!Number.isFinite(kmNum) || kmNum <= 0) return ERROR_CODES.INVALID_KM;
+    if ((typeof km !== "number" && typeof km !== "string") ||
+      (typeof km === "string" && !/^\d+$/.test(km)) ||
+      !Number.isInteger(kmNum) || kmNum <= 0 || kmNum > 4_294_967_295) {
+      return ERROR_CODES.INVALID_KM;
+    }
 
     // todo: habilitar después
     //if (!gasFile) return ERROR_CODES.MISSING_GAS_FILE

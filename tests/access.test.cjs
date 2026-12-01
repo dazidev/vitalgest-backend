@@ -800,3 +800,117 @@ test("Swagger includes ambulance mileage in related schemas and examples", () =>
   }
   assert.ok(seen >= 10);
 });
+
+test("ambulance checklist creation requires strictly increasing mileage and writes atomically", async (t) => {
+  const { ChecklistsService } = require("../src/presentation/services/checklists.service");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { sequelize, Ambulance, Shift, ChecklistAmbulance } = require("../src/infrastructure");
+  const actor = { id: "11111111-1111-4111-8111-111111111111", role: "vehicle_operator", delegationId: "delegation" };
+  const ambulanceId = "22222222-2222-4222-8222-222222222222";
+  const shiftId = "33333333-3333-4333-8333-333333333333";
+  const checklistId = "44444444-4444-4444-8444-444444444444";
+  for (const scenario of [
+    { km: 999, error: "KM_NOT_GREATER_THAN_CURRENT" },
+    { km: 1000, error: "KM_NOT_GREATER_THAN_CURRENT" },
+    { km: 1001 }, { km: 1200 },
+    { km: 1001, duplicate: true, error: "CHECKLIST_ALREADY_EXISTS" },
+    { km: 1001, fail: "checklist", error: "INSERT_FAILED" },
+    { km: 1001, fail: "ambulance", error: "INSERT_FAILED" },
+    { km: 1001, fail: "log", error: "INSERT_FAILED" },
+  ]) {
+    await t.test(JSON.stringify(scenario), async (t) => {
+      const tx = { LOCK: { UPDATE: "UPDATE" }, commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+      t.mock.method(sequelize, "transaction", async () => tx);
+      t.mock.method(DelegationScope.prototype, "delegationOf", async () => actor.delegationId);
+      t.mock.method(Shift, "findOne", async () => ({ id: shiftId, ambulance_id: ambulanceId }));
+      const update = t.mock.fn(async (values, options) => {
+        assert.deepEqual(values, { km: scenario.km });assert.equal(options.transaction, tx);
+        if (scenario.fail === "ambulance") throw new Error("update failed");
+      });
+      t.mock.method(Ambulance, "findOne", async (options) => {
+        assert.equal(options.lock, tx.LOCK.UPDATE);assert.equal(options.transaction, tx);
+        return { id: ambulanceId, number: "AMB-01", km: 1000, update };
+      });
+      t.mock.method(ChecklistAmbulance, "findOne", async () => scenario.duplicate ? { id: checklistId } : null);
+      const create = t.mock.method(ChecklistAmbulance, "create", async (values, options) => {
+        assert.equal(values.km, scenario.km);assert.equal(options.transaction, tx);
+        if (scenario.fail === "checklist") throw new Error("create failed");
+        return { id: checklistId, ...values };
+      });
+      const log = t.mock.method(LogsService.prototype, "create", async (entry, transaction) => {
+        assert.equal(transaction, tx);assert.ok(entry.description.includes(`1000 -> ${scenario.km}`));
+        if (scenario.fail === "log") throw new Error("log failed");
+      });
+      const operation = new ChecklistsService().createAmbChecklist(actor, { ambulanceId, shiftId, km: scenario.km }, actor.id);
+      if (scenario.error) {
+        await assert.rejects(operation, (error) => error === scenario.error);
+        assert.equal(tx.rollback.mock.callCount(), 1);assert.equal(tx.commit.mock.callCount(), 0);
+        if (scenario.km <= 1000 || scenario.duplicate) {
+          assert.equal(create.mock.callCount(), 0);assert.equal(update.mock.callCount(), 0);assert.equal(log.mock.callCount(), 0);
+        }
+        if (scenario.fail === "checklist") assert.equal(update.mock.callCount(), 0);
+      } else {
+        const result = await operation;
+        assert.equal(result.success, true);assert.equal(result.data.km, scenario.km);
+        assert.equal(create.mock.callCount(), 1);assert.equal(update.mock.callCount(), 1);
+        assert.equal(tx.commit.mock.callCount(), 1);assert.equal(tx.rollback.mock.callCount(), 0);
+      }
+    });
+  }
+});
+
+test("concurrent ambulance checklists recheck the committed mileage after acquiring the row lock", async (t) => {
+  const { ChecklistsService } = require("../src/presentation/services/checklists.service");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { sequelize, Ambulance, Shift, ChecklistAmbulance } = require("../src/infrastructure");
+  const actor = { id: "11111111-1111-4111-8111-111111111111", role: "general_admin", delegationId: "delegation" };
+  const ambulanceId = "22222222-2222-4222-8222-222222222222";
+  let currentKm = 1000, lock = Promise.resolve();
+  const saved = [];
+  t.mock.method(sequelize, "transaction", async () => {
+    const tx = { LOCK: { UPDATE: "UPDATE" }, release: () => {}, pending: null };
+    tx.commit = async () => { currentKm = tx.nextKm; saved.push(tx.pending); tx.release(); };
+    tx.rollback = async () => { tx.release(); };
+    return tx;
+  });
+  t.mock.method(DelegationScope.prototype, "delegationOf", async () => actor.delegationId);
+  t.mock.method(Shift, "findOne", async (options) => ({ id: options.where.id, ambulance_id: ambulanceId }));
+  t.mock.method(Ambulance, "findOne", async (options) => {
+    assert.equal(options.lock, options.transaction.LOCK.UPDATE);
+    const previous = lock;
+    lock = new Promise((resolve) => { options.transaction.release = resolve; });
+    await previous;
+    return { id: ambulanceId, number: "AMB-01", km: currentKm,
+      update: async (values, { transaction }) => { transaction.nextKm = values.km; },
+    };
+  });
+  t.mock.method(ChecklistAmbulance, "findOne", async () => null);
+  t.mock.method(ChecklistAmbulance, "create", async (values, { transaction }) => {
+    const row = { id: "44444444-4444-4444-8444-444444444444", ...values };
+    transaction.pending = row;return row;
+  });
+  t.mock.method(LogsService.prototype, "create", async () => {});
+  const service = new ChecklistsService();
+  const outcomes = await Promise.allSettled([
+    service.createAmbChecklist(actor, { ambulanceId, shiftId: "33333333-3333-4333-8333-333333333333", km: 1050 }, actor.id),
+    service.createAmbChecklist(actor, { ambulanceId, shiftId: "55555555-5555-4555-8555-555555555555", km: 1050 }, actor.id),
+  ]);
+  assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
+  assert.equal(outcomes.find((outcome) => outcome.status === "rejected").reason, "KM_NOT_GREATER_THAN_CURRENT");
+  assert.equal(currentKm, 1050);assert.equal(saved.length, 1);assert.equal(saved[0].km, 1050);
+});
+
+test("ambulance checklist DTO and Swagger reject invalid readings and describe mileage synchronization", () => {
+  const { CheckListAmbulanceEntityDto } = require("../src/application/dtos/checklist-ambulance-entity.dto");
+  const id = "11111111-1111-4111-8111-111111111111";
+  for (const km of [-1, 0, 1.5, "1.5", "abc", true, [], {}, Infinity, NaN, 4294967296]) {
+    assert.equal(CheckListAmbulanceEntityDto.create({ ambulanceId: id, shiftId: id, km })[0], "INVALID_KM");
+  }
+  for (const km of [1, 1050, "1050", 4294967295]) assert.equal(CheckListAmbulanceEntityDto.create({ ambulanceId: id, shiftId: id, km })[0], undefined);
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const operation = swaggerSpec.paths["/api/checklists/ambulance/create"].post;
+  assert.equal(operation.requestBody.content["application/json"].schema.properties.km.minimum, 1);
+  assert.match(operation.description, /misma transacción/);
+  assert.match(operation.responses[400].description, /KM_NOT_GREATER_THAN_CURRENT/);
+  assert.equal(operation.responses[400].content["application/json"].examples.mileageNotIncreased.value.error, "KM_NOT_GREATER_THAN_CURRENT");
+});
