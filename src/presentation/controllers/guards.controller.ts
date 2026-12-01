@@ -72,6 +72,30 @@ export class GuardsController implements GuardsControllerInterface {
       .catch((err) => next(CustomError.from(err)));
   }
 
+  getMyGuards(req: Request, res: Response, next: NextFunction): void {
+    if (!req.user?.id) {
+      next(CustomError.unauthorized(ERROR_CODES.INVALID_TOKEN_USER));
+      return;
+    }
+    const [error, pagination] = PaginationDto.validate({ limit: req.query.limit, offset: req.query.offset });
+    if (error) throw CustomError.from(error);
+    this.guardsService.getMyGuards(req.user, pagination!)
+      .then((response) => res.json(response))
+      .catch((err) => next(CustomError.from(err)));
+  }
+
+  getMyChecklists(req: Request, res: Response, next: NextFunction): void {
+    if (!req.user?.id) {
+      next(CustomError.unauthorized(ERROR_CODES.INVALID_TOKEN_USER));
+      return;
+    }
+    const [error, pagination] = PaginationDto.validate({ limit: req.query.limit, offset: req.query.offset });
+    if (error) throw CustomError.from(error);
+    this.guardsService.getMyChecklists(req.user, pagination!)
+      .then((response) => res.json(response))
+      .catch((err) => next(CustomError.from(err)));
+  }
+
   getGuards(req: Request, res: Response, next: NextFunction): void {
     const { limit, offset } = req.query;
 

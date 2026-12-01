@@ -12,6 +12,12 @@ const controller = new GuardsController(guardService);
 //* Verificar autenticación de todas las rutas
 guardsRoutes.use(AuthMiddleware.validateJWT);
 
+guardsRoutes.get("/me", PermissionMiddleware.allow("general_admin", "admin", "head_guard", "vehicle_operator", "paramedical"),
+  controller.getMyGuards.bind(controller));
+
+guardsRoutes.get("/me/checklists", PermissionMiddleware.allow("vehicle_operator", "paramedical"),
+  controller.getMyChecklists.bind(controller));
+
 guardsRoutes.post("/create", PermissionMiddleware.allow("general_admin", "admin", "head_guard"),
   controller.createGuard.bind(controller));
 

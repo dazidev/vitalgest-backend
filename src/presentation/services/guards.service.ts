@@ -1,6 +1,6 @@
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
-import { Transaction, UniqueConstraintError } from "sequelize";
+import { Op, literal, WhereOptions, Transaction, UniqueConstraintError } from "sequelize";
 import {
   GuardsEntityDto,
   LogEntityDto,
@@ -296,12 +296,66 @@ export class GuardsService implements GuardsServiceInterface {
     }
   }
 
+  async getMyGuards(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+    const userId = sequelize.escape(actor.id);
+    return this.listGuards(actor, paginationDto, {
+      [Op.or]: [
+        { guard_chief: actor.id },
+        { id: { [Op.in]: literal(`(SELECT s.guard_id FROM shifts s WHERE s.paramedical_id=${userId} OR s.driver_id=${userId})`) } },
+      ],
+    });
+  }
+
+  async getMyChecklists(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+    if (actor.role !== "paramedical" && actor.role !== "vehicle_operator") {
+      throw ERROR_CODES.UNAUTHORIZED_RANK;
+    }
+    const scope = new DelegationScope(actor);
+    const isParamedical = actor.role === "paramedical";
+    const model = isParamedical ? ChecklistSupply : ChecklistAmbulance;
+    const resource = isParamedical ? "ChecklistSupply" : "ChecklistAmbulance";
+    const { limit, offset } = paginationDto;
+    try {
+      const { count, rows } = await (model as typeof ChecklistSupply).findAndCountAll({
+        where: scope.where(resource),
+        distinct: true,
+        order: [["createdAt", "DESC"], ["id", "ASC"]],
+        attributes: [
+          "id", "shift_id", "deliverer_id", "recipient_id",
+          "sign_deliverer_path", "sign_recipient_path", "notes", "createdAt", "updatedAt",
+          ...(!isParamedical ? ["ambulance_id", "time", "km", "gas_path"] : []),
+        ],
+        include: [{
+          model: Shift,
+          as: "shift",
+          required: true,
+          where: scope.where("Shift", { [isParamedical ? "paramedical_id" : "driver_id"]: actor.id }),
+          attributes: ["id", "name"],
+          include: [
+            { model: Ambulance, as: "ambulance", attributes: ["id", "number"] },
+            { model: Guard, as: "guard", attributes: ["id", "date", "state"] },
+          ],
+        }],
+        ...(limit !== undefined ? { limit } : {}),
+        ...(offset !== undefined ? { offset } : {}),
+      });
+      return { success: true, data: rows, total: count };
+    } catch (error) {
+      if (typeof error === "string") throw error;
+      throw ERROR_CODES.UNKNOWN_DB_ERROR;
+    }
+  }
+
   async getGuards(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+    return this.listGuards(actor, paginationDto);
+  }
+
+  private async listGuards(actor: AccessContext, paginationDto: PaginationDto, conditions: WhereOptions = {}): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
 
     try {
-      const { count, rows: guards } = await Guard.findAndCountAll({ where: scope.where("Guard"),
+      const { count, rows: guards } = await Guard.findAndCountAll({ where: scope.where("Guard", conditions),
         distinct: true,
         order: [
           ["createdAt", "DESC"],

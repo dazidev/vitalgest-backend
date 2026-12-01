@@ -5,6 +5,8 @@ export interface GuardsServiceInterface {
   createGuard(actor: AccessContext, guardEntityDto: GuardsEntityDto, userId: string): Promise<object>;
   editGuard(actor: AccessContext, guardEntityDto: GuardsEntityDto, userId: string): Promise<object>;
   deleteGuard(actor: AccessContext, id: string, userId: string): Promise<object>;
+  getMyGuards(actor: AccessContext, paginationDto: PaginationDto): Promise<object>;
+  getMyChecklists(actor: AccessContext, paginationDto: PaginationDto): Promise<object>;
   getGuards(actor: AccessContext, paginationDto: PaginationDto): Promise<object>;
   getOneGuard(actor: AccessContext, id: string): Promise<object>;
 }

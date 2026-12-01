@@ -18,7 +18,7 @@ const mounts = {
 };
 const roles = ["general_admin", "admin", "head_guard", "vehicle_operator", "paramedical"];
 
-test("all 79 endpoints match the approved matrix, including the four reserved policies", () => {
+test("all 81 endpoints match the approved matrix, including the four reserved policies", () => {
   const found = new Set();
   for (const [exportName, mount] of Object.entries(mounts)) {
     for (const layer of routes[exportName].stack) {
@@ -41,7 +41,7 @@ test("all 79 endpoints match the approved matrix, including the four reserved po
       }
     }
   }
-  assert.equal(found.size, 79);
+  assert.equal(found.size, 81);
   for (const key of Object.keys(expected)) assert.ok(found.has(key), key);
 });
 
@@ -82,7 +82,7 @@ test("authorization errors retain the existing envelope and use HTTP 403", () =>
   assert.equal(CustomError.from(error), error);
 });
 
-test("Swagger documents the same 79 operations and their authorization failures", () => {
+test("Swagger documents the same 81 operations and their authorization failures", () => {
   const { swaggerSpec } = require("../src/docs/swagger");
   let count = 0;
   for (const [path, methods] of Object.entries(swaggerSpec.paths)) {
@@ -96,7 +96,7 @@ test("Swagger documents the same 79 operations and their authorization failures"
       assert.ok(operation.responses["403"], key);
     }
   }
-  assert.equal(count, 79);
+  assert.equal(count, 81);
 });
 
 
@@ -259,4 +259,142 @@ test("current user endpoint uses only authentication and preserves the administr
   assert.equal(operation.summary, "Obtener mi información");
   assert.equal(operation.requestBody, undefined);
   assert.equal(operation.parameters?.length ?? 0, 0);
+});
+
+test("personal guard listings filter membership and territory before pagination", async (t) => {
+  const { GuardsService } = require("../src/presentation/services/guards.service");
+  const { Guard, sequelize } = require("../src/infrastructure");
+  const actor = { id: "own-user", role: "head_guard", delegationId: "own-delegation" };
+  const service = new GuardsService();
+  const rows = [{ id: "own-guard" }];
+  const lookup = t.mock.method(Guard, "findAndCountAll", async (options) => {
+    const [membership, territory] = options.where[Op.and];
+    assert.deepEqual(territory, { delegation_id: actor.delegationId });
+    assert.deepEqual(membership[Op.or][0], { guard_chief: actor.id });
+    const sql = membership[Op.or][1].id[Op.in].val;
+    assert.ok(sql.includes(`s.paramedical_id=${sequelize.escape(actor.id)}`));
+    assert.ok(sql.includes(`s.driver_id=${sequelize.escape(actor.id)}`));
+    assert.equal(options.distinct, true);
+    assert.deepEqual(options.order, [["createdAt", "DESC"], ["id", "ASC"]]);
+    assert.equal(options.limit, 1);
+    assert.equal(options.offset, 2);
+    return { count: 3, rows };
+  });
+  assert.deepEqual(await service.getMyGuards(actor, { limit: 1, offset: 2 }), { success: true, data: rows, total: 3 });
+  assert.equal(lookup.mock.callCount(), 1);
+  // Even a general administrator is restricted to personal membership.
+  lookup.mock.mockImplementation(async (options) => {
+    assert.deepEqual(options.where[Op.or][0], { guard_chief: actor.id });
+    assert.equal(options.limit, undefined);
+    assert.equal(options.offset, undefined);
+    return { count: 0, rows: [] };
+  });
+  assert.deepEqual(await service.getMyGuards({ ...actor, role: "general_admin" }, {}), { success: true, data: [], total: 0 });
+});
+
+test("personal checklist listings choose only the authenticated role and assigned shift", async (t) => {
+  const { GuardsService } = require("../src/presentation/services/guards.service");
+  const { ChecklistSupply, ChecklistAmbulance } = require("../src/infrastructure");
+  const service = new GuardsService();
+  for (const [role, model, ownerField] of [
+    ["paramedical", ChecklistSupply, "paramedical_id"],
+    ["vehicle_operator", ChecklistAmbulance, "driver_id"],
+  ]) {
+    await t.test(role, async (t) => {
+      const actor = { id: "own-user", role, delegationId: "own-delegation" };
+      const lookup = t.mock.method(model, "findAndCountAll", async (options) => {
+        assert.ok(options.where[Op.and][1].id[Op.in].val.includes("own-delegation"));
+        const shift = options.include.find((entry) => entry.as === "shift");
+        assert.equal(shift.required, true);
+        assert.deepEqual(shift.where[Op.and][0], { [ownerField]: actor.id });
+        assert.ok(shift.where[Op.and][1].id[Op.in].val.includes("own-delegation"));
+        assert.equal(options.limit, 2);
+        assert.equal(options.offset, 1);
+        assert.equal(options.distinct, true);
+        assert.equal(options.attributes.includes("km"), role === "vehicle_operator");
+        return { count: 5, rows: [{ id: "own-checklist" }] };
+      });
+      const other = t.mock.method(model === ChecklistSupply ? ChecklistAmbulance : ChecklistSupply, "findAndCountAll", () => assert.fail("wrong checklist type"));
+      assert.deepEqual(await service.getMyChecklists(actor, { limit: 2, offset: 1 }), {
+        success: true, data: [{ id: "own-checklist" }], total: 5,
+      });
+      assert.equal(other.mock.callCount(), 0);
+      lookup.mock.mockImplementation(async (options) => {
+        assert.equal(options.limit, undefined);
+        assert.equal(options.offset, undefined);
+        return { count: 0, rows: [] };
+      });
+      assert.deepEqual(await service.getMyChecklists(actor, {}), { success: true, data: [], total: 0 });
+    });
+  }
+  for (const role of ["general_admin", "admin", "head_guard"]) {
+    await assert.rejects(service.getMyChecklists({ id: "own-user", role }, {}), (error) => error === "UNAUTHORIZED_RANK");
+  }
+});
+
+test("personal guard controllers ignore supplied identity, require authentication and validate pagination", async () => {
+  const { GuardsController } = require("../src/presentation/controllers/guards.controller");
+  const actor = { id: "own-user", role: "paramedical", delegationId: "own-delegation" };
+  for (const method of ["getMyGuards", "getMyChecklists"]) {
+    const controller = new GuardsController({ [method]: async (user, pagination) => {
+      assert.equal(user, actor);
+      assert.equal(pagination.limit, 2);
+      assert.equal(pagination.offset, 1);
+      return { success: true, data: [], total: 0 };
+    } });
+    let error;
+    controller[method]({ query: {} }, {}, (err) => { error = err; });
+    assert.equal(error.statusCode, 401);
+    for (const [query, code] of [[{ limit: "0" }, "INVALID_LIMIT"], [{ offset: "-1" }, "INVALID_OFFSET"]]) {
+      assert.throws(() => controller[method]({ user: actor, query }, {}, () => {}), (err) => err.statusCode === 400 && err.message === code);
+    }
+    const result = await new Promise((resolve, reject) => controller[method]({
+      user: actor, query: { limit: "2", offset: "1", id: "other", role: "vehicle_operator" },
+      body: { id: "other" }, params: { id: "other" },
+    }, { json: resolve }, reject));
+    assert.deepEqual(result, { success: true, data: [], total: 0 });
+  }
+  const { swaggerSpec } = require("../src/docs/swagger");
+  for (const path of ["/api/guards/me", "/api/guards/me/checklists"]) {
+    const operation = swaggerSpec.paths[path].get;
+    assert.deepEqual(operation.tags, ["ENDPOINTS Gestión de guardias"]);
+    assert.equal(operation.parameters.length, 2);
+    assert.equal(operation.parameters[0].name, "limit");
+    assert.equal(operation.parameters[0].schema.minimum, 1);
+    assert.equal(operation.parameters[1].name, "offset");
+    assert.equal(operation.parameters[1].schema.minimum, 0);
+    assert.ok(operation.responses[200].content["application/json"].schema.required.includes("total"));
+    assert.match(operation.description, /Solo el propio usuario/);
+  }
+});
+
+test("personal list queries generate scoped SQL and distinct counts without database access", async (t) => {
+  const { GuardsService } = require("../src/presentation/services/guards.service");
+  const { sequelize } = require("../src/infrastructure");
+  const queries = [];
+  t.mock.method(sequelize, "query", async (sql, options) => {
+    queries.push(sql);
+    return options.plain ? { count: 0 } : [];
+  });
+  const service = new GuardsService();
+  const actor = { id: "own-user", role: "paramedical", delegationId: "own-delegation" };
+  for (const [method, user, table] of [
+    ["getMyGuards", actor, "guards"],
+    ["getMyChecklists", actor, "checklist_supplies"],
+    ["getMyChecklists", { ...actor, role: "vehicle_operator" }, "checklist_ambulances"],
+  ]) {
+    queries.length = 0;
+    assert.deepEqual(await service[method](user, { limit: 2, offset: 1 }), { success: true, data: [], total: 0 });
+    assert.equal(queries.length, 2);
+    for (const sql of queries) {
+      assert.ok(sql.includes(`FROM \`${table}\``));
+      assert.ok(sql.includes(sequelize.escape(actor.id)));
+      assert.ok(sql.includes(sequelize.escape(actor.delegationId)));
+    }
+    const count = queries.find((sql) => /count\(/i.test(sql));
+    const page = queries.find((sql) => !/count\(/i.test(sql));
+    assert.match(count, /count\(DISTINCT/i);
+    assert.doesNotMatch(count, /LIMIT/);
+    assert.match(page, /LIMIT 1, 2/);
+  }
 });

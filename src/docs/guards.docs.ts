@@ -1,5 +1,209 @@
 /**
  * @openapi
+ * /api/guards/me:
+ *   get:
+ *     summary: Obtener mis guardias
+ *     tags: ['ENDPOINTS Gestión de guardias']
+ *     description: >
+ *       Devuelve las guardias donde el usuario autenticado es jefe de guardia o está asignado como paramédico o chofer en un turno. El ID se obtiene exclusivamente de la autenticación, incluso para administradores. Conserva la estructura de GET /api/guards/many, incluidos los turnos de cada guardia. Se filtra por usuario y delegación antes de paginar y contar.
+ *       limit y offset son opcionales. Si se omiten, se devuelven todos los registros propios. Sin resultados devuelve data vacío y total 0. total no depende de limit ni offset.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema: { type: integer, minimum: 1 }
+ *         example: 10
+ *       - in: query
+ *         name: offset
+ *         required: false
+ *         schema: { type: integer, minimum: 0 }
+ *         example: 0
+ *     responses:
+ *       200:
+ *         description: Listado del usuario autenticado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data, total]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 total: { type: integer, minimum: 0 }
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                         format: uuid
+ *                       date:
+ *                         type: string
+ *                         format: date-time
+ *                       state:
+ *                         type: string
+ *                         example: "Nueva"
+ *                       created_at:
+ *                         type: string
+ *                         format: date-time
+ *                       updated_at:
+ *                         type: string
+ *                         format: date-time
+ *                       guardChief:
+ *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: string
+ *                             format: uuid
+ *                           name:
+ *                             type: string
+ *                           lastname:
+ *                             type: string
+ *                           email:
+ *                             type: string
+ *                             format: email
+ *                       delegation:
+ *                         type: object
+ *                         properties:
+ *                           id:
+ *                             type: string
+ *                             format: uuid
+ *                           name:
+ *                             type: string
+ *                       shifts:
+ *                         type: array
+ *                         description: Turnos asociados a la guardia.
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             id:
+ *                               type: string
+ *                               format: uuid
+ *                             name:
+ *                               type: string
+ *                             created_at:
+ *                               type: string
+ *                               format: date-time
+ *                             updated_at:
+ *                               type: string
+ *                               format: date-time
+ *                             ambulance:
+ *                               type: object
+ *                               nullable: true
+ *                               properties:
+ *                                 id:
+ *                                   type: string
+ *                                   format: uuid
+ *                                 number:
+ *                                   type: string
+ *                             paramedical:
+ *                               type: object
+ *                               nullable: true
+ *                               properties:
+ *                                 id:
+ *                                   type: string
+ *                                   format: uuid
+ *                                 name:
+ *                                   type: string
+ *                                 lastname:
+ *                                   type: string
+ *                             driver:
+ *                               type: object
+ *                               nullable: true
+ *                               properties:
+ *                                 id:
+ *                                   type: string
+ *                                   format: uuid
+ *                                 name:
+ *                                   type: string
+ *                                 lastname:
+ *                                   type: string
+ *                             checklistAmbulance:
+ *                               type: object
+ *                               nullable: true
+ *                               additionalProperties: true
+ *                             checklistSupplies:
+ *                               type: object
+ *                               nullable: true
+ *                               additionalProperties: true
+ *       400:
+ *         description: Paginación inválida (INVALID_LIMIT o INVALID_OFFSET) o error de consulta
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       401:
+ *         description: Autenticación requerida o token inválido
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ */
+
+/**
+ * @openapi
+ * /api/guards/me/checklists:
+ *   get:
+ *     summary: Obtener mis checklist
+ *     tags: ['ENDPOINTS Gestión de guardias']
+ *     description: >
+ *       El rol paramedical obtiene checklist de insumos de los turnos donde está asignado como paramédico. El rol vehicle_operator obtiene checklist de ambulancias de los turnos donde está asignado como chofer. No se determina la pertenencia por firmas ni se permite seleccionar otro usuario o tipo mediante parámetros. Devuelve los datos generales del checklist y su turno, guardia y ambulancia; las respuestas se consultan en los endpoints de detalle existentes. Se filtra por usuario y delegación antes de paginar y contar.
+ *       limit y offset son opcionales. Si se omiten, se devuelven todos los registros propios. Sin resultados devuelve data vacío y total 0. total no depende de limit ni offset.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema: { type: integer, minimum: 1 }
+ *         example: 10
+ *       - in: query
+ *         name: offset
+ *         required: false
+ *         schema: { type: integer, minimum: 0 }
+ *         example: 0
+ *     responses:
+ *       200:
+ *         description: Listado del usuario autenticado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data, total]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 total: { type: integer, minimum: 0 }
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id: {"type": "string", "format": "uuid"}
+ *                       shift_id: {"type": "string", "format": "uuid"}
+ *                       deliverer_id: {"type": "string", "format": "uuid", "nullable": true}
+ *                       recipient_id: {"type": "string", "format": "uuid", "nullable": true}
+ *                       sign_deliverer_path: {"type": "string", "nullable": true}
+ *                       sign_recipient_path: {"type": "string", "nullable": true}
+ *                       notes: {"type": "string", "nullable": true}
+ *                       createdAt: {"type": "string", "format": "date-time"}
+ *                       updatedAt: {"type": "string", "format": "date-time"}
+ *                       ambulance_id: {"type": "string", "format": "uuid", "description": "Solo para checklist de ambulancias."}
+ *                       time: {"type": "string", "example": "08:30:00", "description": "Solo para checklist de ambulancias."}
+ *                       km: {"type": "integer", "description": "Solo para checklist de ambulancias."}
+ *                       gas_path: {"type": "string", "description": "Solo para checklist de ambulancias."}
+ *                       shift: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "guard": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "date": {"type": "string", "format": "date-time"}, "state": {"type": "string"}}}, "ambulance": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "number": {"type": "string"}}}}}
+ *       400:
+ *         description: Paginación inválida (INVALID_LIMIT o INVALID_OFFSET) o error de consulta
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       401:
+ *         description: Autenticación requerida o token inválido
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ */
+
+/**
+ * @openapi
  * /api/guards/create:
  *   post:
  *     summary: Crear guardia

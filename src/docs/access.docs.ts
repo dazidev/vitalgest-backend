@@ -24,9 +24,11 @@ export function applyAccessDocumentation(spec: any) {
         const operation = spec.paths[documentedPath]?.[method];
         if (!operation) throw new Error(`Falta documentación de ${method.toUpperCase()} ${path}`);
         const globalCatalog = path === "/api/ambulances/areas" || path === "/api/logs/filters";
-        const personal = mount === "user";
+        const personal = mount === "user" || path === "/api/guards/me" || path === "/api/guards/me/checklists";
         const scope = globalCatalog ? "Catálogo global compartido." : personal
-          ? "Solo el propio usuario, incluidos los administradores."
+          ? (path === "/api/guards/me/checklists"
+            ? "Solo el propio usuario, según su rol y delegación."
+            : "Solo el propio usuario, incluidos los administradores.")
           : "Usuarios distintos de general_admin: únicamente su delegación, obtenida de la base de datos. general_admin: acceso entre delegaciones, conservando la coherencia territorial de los recursos relacionados.";
         operation.description = `${operation.description ?? ""}\n\nRoles permitidos: ${allowed.join(", ")}. ${scope}`.trim();
         if (path === "/api/questions/categories" && method === "post") {
