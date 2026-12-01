@@ -161,7 +161,7 @@ test("signing a supply checklist creates a report only when shortages exist", as
         id: checklistId, shift_id: "shift", update: async () => { signed = true; },
       }));
       t.mock.method(db.Shift, "findOne", async () => ({ ambulance_id: "ambulance" }));
-      t.mock.method(db.User, "findOne", async () => ({ id: userId, signature: null }));
+      t.mock.method(db.User, "findOne", async () => ({ id: userId, signature: null, delegation_id: "delegation" }));
       t.mock.method(db.SupplyReport, "findOne", async () => scenario.existing);
       t.mock.method(db.AnswerSupply, "findAll", async (options) => {
         queriedShortages = true;
@@ -501,4 +501,128 @@ test("shift stock errors retain HTTP 400 and are documented for creation and edi
       assert.ok(Object.values(operation.responses[400].content["application/json"].examples).some((example) => example.value.error === error));
     }
   }
+});
+
+test("supply checklist writes distinguish missing checklists, access and signer consistency before mutations", async (t) => {
+  const { ChecklistsService } = require("../src/presentation/services/checklists.service");
+  const { sequelize, ChecklistSupply, Shift, User, SupplyAmbulance, AnswerSupply } = require("../src/infrastructure");
+  const id = "22222222-2222-4222-8222-222222222222";
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const recipientId = "33333333-3333-4333-8333-333333333333";
+  for (const scenario of [
+    { method: "signSupChecklist", missing: true, error: "CHECKLIST_SUPPLY_NOT_FOUND", status: 404 },
+    { method: "putSupAnswers", missing: true, error: "CHECKLIST_SUPPLY_NOT_FOUND", status: 404 },
+    { method: "signSupChecklist", foreign: true, error: "DELEGATION_ACCESS_DENIED", status: 403 },
+    { method: "putSupAnswers", foreign: true, error: "DELEGATION_ACCESS_DENIED", status: 403 },
+    { method: "signSupChecklist", missingDeliverer: true, error: "INVALID_DELIVERER_ID", status: 400 },
+    { method: "signSupChecklist", missingRecipient: true, error: "INVALID_RECIPIENT_ID", status: 400 },
+    { method: "signSupChecklist", foreignDeliverer: true, error: "DELEGATION_MISMATCH", status: 403 },
+    { method: "signSupChecklist", foreignRecipient: true, error: "DELEGATION_MISMATCH", status: 403 },
+  ]) {
+    await t.test(`${scenario.method}: ${scenario.error} ${JSON.stringify(scenario)}`, async (t) => {
+      const tx = { LOCK: { UPDATE: "UPDATE" }, commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+      t.mock.method(sequelize, "transaction", async () => tx);
+      const update = t.mock.fn(async () => assert.fail("must not sign rejected checklist"));
+      t.mock.method(ChecklistSupply, "findOne", async (options) => {
+        assert.deepEqual(options.where, { id });
+        assert.equal(options.transaction, tx);
+        return scenario.missing ? null : { id, shift_id: "shift", update };
+      });
+      const access = t.mock.method(DelegationScope.prototype, "delegationOf", async (resource, checklistId) => {
+        assert.equal(resource, "ChecklistSupply");
+        assert.equal(checklistId, id);
+        if (scenario.foreign) throw "DELEGATION_ACCESS_DENIED";
+        return "own";
+      });
+      t.mock.method(Shift, "findOne", async () => ({ ambulance_id: "ambulance" }));
+      const users = t.mock.method(User, "findOne", async (options) => {
+        assert.ok(options.attributes.includes("delegation_id"));
+        const deliverer = options.where.id === userId;
+        if ((deliverer && scenario.missingDeliverer) || (!deliverer && scenario.missingRecipient)) return null;
+        return { id: options.where.id, signature: null, delegation_id: (deliverer ? scenario.foreignDeliverer : scenario.foreignRecipient) ? "foreign" : "own" };
+      });
+      const stock = t.mock.method(SupplyAmbulance, "findOne", () => assert.fail("must not query or change inventory"));
+      const answers = t.mock.method(AnswerSupply, "create", () => assert.fail("must not create answers"));
+      const input = scenario.method === "signSupChecklist"
+        ? { id, delivererId: userId, recipientId }
+        : { checklistId: id, answers: [{ supplyId: "supply", reportedQuantity: 1 }] };
+      await assert.rejects(new ChecklistsService()[scenario.method]({ id: userId, role: "paramedical", delegationId: "own" }, input, userId), (failure) => {
+        const error = CustomError.from(failure);
+        assert.equal(error.message, scenario.error);
+        assert.equal(error.statusCode, scenario.status);
+        return true;
+      });
+      assert.equal(access.mock.callCount(), scenario.missing ? 0 : 1);
+      if (scenario.missing || scenario.foreign) assert.equal(users.mock.callCount(), 0);
+      assert.equal(update.mock.callCount(), 0);
+      assert.equal(stock.mock.callCount(), 0);
+      assert.equal(answers.mock.callCount(), 0);
+      assert.equal(tx.commit.mock.callCount(), 0);
+      assert.equal(tx.rollback.mock.callCount(), 1);
+    });
+  }
+});
+
+test("supply checklist controllers retain the error envelope and Swagger publishes precise HTTP statuses", async () => {
+  const { ChecklistsController } = require("../src/presentation/controllers/checklists.controller");
+  const { errorHandler } = require("../src/infrastructure/middlewares/error.middleware");
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const id = "22222222-2222-4222-8222-222222222222";
+  for (const [path, method] of [["/api/checklists/supply/{id}/sign", "signSupChecklist"], ["/api/checklists/supply/answers/{id}", "putSupAnswers"]]) {
+    for (const [failure, status, code] of [
+      [CustomError.notFound("CHECKLIST_SUPPLY_NOT_FOUND"), 404, "CHECKLIST_SUPPLY_NOT_FOUND"],
+      ["DELEGATION_ACCESS_DENIED", 403, "DELEGATION_ACCESS_DENIED"],
+    ]) {
+      const controller = new ChecklistsController({ [method]: async () => { throw failure; } });
+      const error = await new Promise((resolve) => controller[method]({
+        user: { id }, params: { id }, body: { recipientId: id, delivererId: id, notes: "", answers: [{ supplyId: id, reportedQuantity: 0 }] },
+      }, {}, resolve));
+      let receivedStatus, envelope;
+      errorHandler(error, {}, { status(value) { receivedStatus = value; return this; }, json(value) { envelope = value; } }, () => {});
+      assert.equal(receivedStatus, status);
+      assert.deepEqual(envelope, { success: false, error: code });
+    }
+    const operation = swaggerSpec.paths[path].put;
+    assert.match(operation.responses[404].description, /CHECKLIST_SUPPLY_NOT_FOUND/);
+    assert.match(operation.responses[403].description, /DELEGATION_ACCESS_DENIED/);
+    assert.equal(operation.responses[403].content["application/json"].examples.otherDelegation.value.error, "DELEGATION_ACCESS_DENIED");
+    assert.match(operation.description, /ID del turno|no al turno/);
+  }
+  const sign = swaggerSpec.paths["/api/checklists/supply/{id}/sign"].put;
+  assert.match(sign.responses[403].description, /DELEGATION_MISMATCH/);
+  assert.match(sign.responses[400].description, /INVALID_DELIVERER_ID/);
+  assert.match(sign.responses[400].description, /INVALID_RECIPIENT_ID/);
+});
+
+test("valid supply answers retain inventory updates, calculated shortages and success response", async (t) => {
+  const { ChecklistsService } = require("../src/presentation/services/checklists.service");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { sequelize, ChecklistSupply, Shift, SupplyAmbulance, AnswerSupply } = require("../src/infrastructure");
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const checklistId = "22222222-2222-4222-8222-222222222222";
+  const tx = { LOCK: { UPDATE: "UPDATE" }, commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+  t.mock.method(sequelize, "transaction", async () => tx);
+  t.mock.method(ChecklistSupply, "findOne", async () => ({ id: checklistId, shift_id: "shift" }));
+  t.mock.method(DelegationScope.prototype, "delegationOf", async () => "own");
+  t.mock.method(Shift, "findOne", async () => ({ ambulance_id: "ambulance" }));
+  const update = t.mock.fn(async (values, options) => {
+    assert.deepEqual(values, { avaible_quantity: 2 });
+    assert.equal(options.transaction, tx);
+  });
+  t.mock.method(SupplyAmbulance, "findOne", async () => ({ id: "supply", min_quantity: 3, avaible_quantity: 5, category: "Gasa", area_id: 1, update }));
+  const answer = t.mock.method(AnswerSupply, "create", async (values, options) => {
+    assert.equal(values.checklist_id, checklistId);
+    assert.equal(values.reported_quantity, 2);
+    assert.equal(values.required_quantity, 1);
+    assert.equal(options.transaction, tx);
+  });
+  t.mock.method(LogsService.prototype, "create", async () => {});
+  assert.deepEqual(await new ChecklistsService().putSupAnswers(
+    { id: userId, role: "paramedical", delegationId: "own" },
+    { checklistId, answers: [{ supplyId: "supply", reportedQuantity: 2 }] }, userId,
+  ), { success: true });
+  assert.equal(update.mock.callCount(), 1);
+  assert.equal(answer.mock.callCount(), 1);
+  assert.equal(tx.commit.mock.callCount(), 1);
+  assert.equal(tx.rollback.mock.callCount(), 0);
 });

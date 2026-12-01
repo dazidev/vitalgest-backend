@@ -578,6 +578,11 @@
  *       sin crear reporte ni renglones de pedido.
  *       Si ya existe un reporte asociado al checklist,
  *       no se genera uno nuevo.
+ *       El parámetro id es el ID del checklist, no el ID del turno.
+ *       Se comprueba primero su existencia (404), después el acceso a su delegación
+ *       (403) y finalmente la existencia de los firmantes (400) y su coherencia
+ *       territorial con el checklist (403). Distinguir 403 de 404 confirma únicamente
+ *       la existencia de un ID ajeno, sin devolver su información.
  *     tags:
  *     - ENDPOINTS Gestión de Checklists
  *     parameters:
@@ -615,7 +620,7 @@
  *             example:
  *               success: true
  *       '400':
- *         description: Solicitud inválida
+ *         description: Solicitud inválida. INVALID_DELIVERER_ID si no existe quien entrega; INVALID_RECIPIENT_ID si no existe quien recibe.
  *         content:
  *           application/json:
  *             schema:
@@ -627,11 +632,24 @@
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       '404':
- *         description: Recurso no encontrado
+ *         description: CHECKLIST_SUPPLY_NOT_FOUND. No existe un checklist de insumos con ese ID, aunque el ID corresponda a un turno.
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *             example: { success: false, error: CHECKLIST_SUPPLY_NOT_FOUND }
+ *       '403':
+ *         description: DELEGATION_ACCESS_DENIED si el checklist pertenece a otra delegación. DELEGATION_MISMATCH si un firmante no pertenece a la delegación del checklist. UNAUTHORIZED_RANK si el rol no tiene permiso.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             examples:
+ *               otherDelegation:
+ *                 value: { success: false, error: DELEGATION_ACCESS_DENIED }
+ *               unauthorizedRole:
+ *                 value: { success: false, error: UNAUTHORIZED_RANK }
+ *               inconsistentDelegations:
+ *                 value: { success: false, error: DELEGATION_MISMATCH }
  */
 
 /**
@@ -640,6 +658,12 @@
  *   put:
  *     summary: Guardar respuestas del checklist de suministros
  *     description: >
+ *       id corresponde al checklist de insumos, no al turno. Primero se comprueba
+ *       la existencia del checklist (404) y después el acceso del usuario a su
+ *       delegación (403), antes de guardar respuestas o modificar cantidades.
+ *       Distinguir 403 de 404 confirma únicamente la existencia de un ID ajeno,
+ *       sin devolver su información.
+ *
  *       Registra las cantidades físicas de suministros reportadas
  *       por el operador durante la revisión de una ambulancia.
  *       El sistema actualiza el inventario de la ambulancia y
@@ -701,6 +725,27 @@
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       '401':
+ *         description: Autenticación requerida o token inválido
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *       '404':
+ *         description: CHECKLIST_SUPPLY_NOT_FOUND. El ID no corresponde a un checklist de insumos existente.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             example: { success: false, error: CHECKLIST_SUPPLY_NOT_FOUND }
+ *       '403':
+ *         description: DELEGATION_ACCESS_DENIED si el checklist pertenece a otra delegación. UNAUTHORIZED_RANK si el rol no tiene permiso.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             examples:
+ *               otherDelegation:
+ *                 value: { success: false, error: DELEGATION_ACCESS_DENIED }
+ *               unauthorizedRole:
+ *                 value: { success: false, error: UNAUTHORIZED_RANK }
  */
 
 /**

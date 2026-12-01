@@ -43,9 +43,13 @@ export function applyAccessDocumentation(spec: any) {
         operation["x-allowed-roles"] = allowed;
         operation.security = [{ bearerAuth: [] }];
         operation.responses ??= {};
+        const detailedSupplyErrors = method === "put" && [
+          "/api/checklists/supply/{id}/sign", "/api/checklists/supply/answers/{id}",
+        ].includes(path);
         operation.responses["403"] = {
           description: "Acceso denegado: UNAUTHORIZED_RANK, DELEGATION_ACCESS_DENIED, DELEGATION_MISMATCH o ADMIN_ROLE_RESTRICTED. Un recurso ajeno también puede responder con el error de recurso no encontrado existente (400 o 404), sin revelar sus datos.",
           content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+          ...(detailedSupplyErrors ? operation.responses["403"] : {}),
         };
       }
     }

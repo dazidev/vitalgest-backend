@@ -33,6 +33,7 @@ import {
 } from "../../infrastructure";
 
 import {
+  CustomError,
   CheckListAmbulanceEntityDto,
   CheckListSupplyEntityDto,
   LogEntityDto,
@@ -43,6 +44,16 @@ import { LogsService } from "./logs.service";
 
 export class ChecklistsService implements ChecklistsServiceInterface {
   private readonly logsService = new LogsService();
+
+  private async getSupplyChecklistForOperation(actor: AccessContext, id: string, transaction: Transaction) {
+    // Existence is checked separately so an unknown ID is not an access error.
+    const checklist = await ChecklistSupply.findOne({
+      where: { id }, transaction, lock: transaction.LOCK.UPDATE,
+    });
+    if (!checklist) throw CustomError.notFound(ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND);
+    const delegationId = await new DelegationScope(actor).delegationOf("ChecklistSupply", id, transaction);
+    return { checklist, delegationId };
+  }
 
   //* SUPPLIES CHECKLIST
 
@@ -124,17 +135,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const eventDelegationId = await scope.delegationOf("ChecklistSupply", id!, tx);
-      DelegationScope.same(eventDelegationId, await scope.delegationOf("User", delivererId!, tx), await scope.delegationOf("User", recipientId!, tx));
-
-      const checklist = await ChecklistSupply.findOne({
-        transaction: tx,
-        lock: tx.LOCK.UPDATE,
-       where: scope.where("ChecklistSupply", { id: id! }) });
-
-      if (!checklist) {
-        throw ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND;
-      }
+      const { checklist, delegationId: eventDelegationId } = await this.getSupplyChecklistForOperation(actor, id!, tx);
 
       const shift = await Shift.findOne({
         attributes: ["ambulance_id"],
@@ -146,20 +147,22 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       if (!ambulanceId) throw ERROR_CODES.AMBULANCE_NOT_FOUND;
 
       const deliverer = await User.findOne({
-        where: scope.where("User", { id: delivererId }),
-        attributes: ["id", "signature"],
+        where: { id: delivererId },
+        attributes: ["id", "signature", "delegation_id"],
         transaction: tx,
       });
 
       if (!deliverer) throw ERROR_CODES.INVALID_DELIVERER_ID;
 
       const recipient = await User.findOne({
-        where: scope.where("User", { id: recipientId }),
-        attributes: ["id", "signature"],
+        where: { id: recipientId },
+        attributes: ["id", "signature", "delegation_id"],
         transaction: tx,
       });
 
       if (!recipient) throw ERROR_CODES.INVALID_RECIPIENT_ID;
+
+      DelegationScope.same(eventDelegationId, deliverer.delegation_id, recipient.delegation_id);
 
       await checklist.update(
         {
@@ -282,7 +285,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     } catch (error) {
       if (tx) await tx.rollback();
 
-      if (typeof error === "string") throw error;
+      if (error instanceof CustomError || typeof error === "string") throw error;
 
       throw ERROR_CODES.UPDATE_FAILED;
     }
@@ -475,12 +478,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const checklist = await ChecklistSupply.findOne({
-        transaction: tx,
-        lock: tx.LOCK.UPDATE,
-       where: scope.where("ChecklistSupply", { id: checklistId }) });
-
-      if (!checklist) throw ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND;
+      const { checklist } = await this.getSupplyChecklistForOperation(actor, checklistId, tx);
 
       const shift = await Shift.findOne({
         attributes: ["ambulance_id"],
@@ -580,7 +578,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     } catch (error) {
       if (tx) await tx.rollback();
 
-      if (typeof error === "string") throw error;
+      if (error instanceof CustomError || typeof error === "string") throw error;
 
       throw ERROR_CODES.UPDATE_FAILED;
     }
