@@ -329,7 +329,8 @@ export class GuardsService implements GuardsServiceInterface {
           model: Shift,
           as: "shift",
           required: true,
-          where: scope.where("Shift", { [isParamedical ? "paramedical_id" : "driver_id"]: actor.id }),
+          // Territory is enforced in the checklist WHERE; TiDB rejects subqueries in JOIN ON.
+          where: { [isParamedical ? "paramedical_id" : "driver_id"]: actor.id },
           attributes: ["id", "name"],
           include: [
             { model: Ambulance, as: "ambulance", attributes: ["id", "number"] },

@@ -306,8 +306,7 @@ test("personal checklist listings choose only the authenticated role and assigne
         assert.ok(options.where[Op.and][1].id[Op.in].val.includes("own-delegation"));
         const shift = options.include.find((entry) => entry.as === "shift");
         assert.equal(shift.required, true);
-        assert.deepEqual(shift.where[Op.and][0], { [ownerField]: actor.id });
-        assert.ok(shift.where[Op.and][1].id[Op.in].val.includes("own-delegation"));
+        assert.deepEqual(shift.where, { [ownerField]: actor.id });
         assert.equal(options.limit, 2);
         assert.equal(options.offset, 1);
         assert.equal(options.distinct, true);
@@ -390,6 +389,12 @@ test("personal list queries generate scoped SQL and distinct counts without data
       assert.ok(sql.includes(`FROM \`${table}\``));
       assert.ok(sql.includes(sequelize.escape(actor.id)));
       assert.ok(sql.includes(sequelize.escape(actor.delegationId)));
+      if (method === "getMyChecklists") {
+        const where = sql.indexOf(" WHERE ");
+        const join = sql.slice(sql.indexOf(" INNER JOIN "), where);
+        assert.doesNotMatch(join, /\bSELECT\b/i, "TiDB JOIN conditions must not contain subqueries");
+        assert.ok(sql.slice(where).includes(sequelize.escape(actor.delegationId)), "territory remains in the root WHERE");
+      }
     }
     const count = queries.find((sql) => /count\(/i.test(sql));
     const page = queries.find((sql) => !/count\(/i.test(sql));
