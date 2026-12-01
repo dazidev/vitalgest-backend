@@ -9,11 +9,31 @@ import {
   ShiftEntity,
   ShiftsServiceInterface,
 } from "../../domain";
-import { Ambulance, Guard, sequelize, Shift, User } from "../../infrastructure";
+import { Ambulance, Guard, sequelize, Shift, SupplyAmbulance, User } from "../../infrastructure";
 import { LogsService } from "./logs.service";
 
 export class ShiftsService implements ShiftsServiceInterface {
   private readonly logsService = new LogsService();
+
+  private async validateAmbulanceSupplies(
+    actor: AccessContext,
+    ambulanceId: string,
+    tx: Transaction,
+  ): Promise<void> {
+    const scope = new DelegationScope(actor);
+    const supplies = await SupplyAmbulance.findAll({
+      where: scope.where("SupplyAmbulance", { ambulance_id: ambulanceId }),
+      attributes: ["id", "avaible_quantity", "min_quantity"],
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
+      order: [["id", "ASC"]],
+    });
+
+    if (supplies.length === 0) throw ERROR_CODES.AMBULANCE_WITHOUT_SUPPLIES;
+    if (supplies.some((supply) => supply.avaible_quantity < supply.min_quantity)) {
+      throw ERROR_CODES.AMBULANCE_SUPPLIES_BELOW_MINIMUM;
+    }
+  }
 
   private validateData = async (
     actor: AccessContext,
@@ -78,6 +98,8 @@ export class ShiftsService implements ShiftsServiceInterface {
       );
 
       if (ok !== true) throw ok;
+
+      await this.validateAmbulanceSupplies(actor, ambulanceId!, tx);
 
       const ambulance = await Ambulance.findOne({
         attributes: ["number"],
@@ -189,6 +211,10 @@ export class ShiftsService implements ShiftsServiceInterface {
       );
 
       if (ok !== true) throw ok;
+
+      if (shift.ambulance_id !== ambulanceId) {
+        await this.validateAmbulanceSupplies(actor, ambulanceId!, tx);
+      }
 
       const changes: string[] = [];
 

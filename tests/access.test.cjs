@@ -398,3 +398,107 @@ test("personal list queries generate scoped SQL and distinct counts without data
     assert.match(page, /LIMIT 1, 2/);
   }
 });
+
+test("shift creation and ambulance changes require stocked ambulances at or above every minimum", async (t) => {
+  const { ShiftsService } = require("../src/presentation/services/shifts.service");
+  const { LogsService } = require("../src/presentation/services/logs.service");
+  const { Ambulance, Guard, User, Shift, SupplyAmbulance, sequelize } = require("../src/infrastructure");
+  const { ERROR_CODES } = require("../src/domain");
+  const actor = { id: "11111111-1111-4111-8111-111111111111", role: "head_guard", delegationId: "delegation" };
+  const base = { id: "22222222-2222-4222-8222-222222222222", name: "Turno nuevo", ambulanceId: "33333333-3333-4333-8333-333333333333", guardId: "44444444-4444-4444-8444-444444444444", paramedicalId: "55555555-5555-4555-8555-555555555555", driverId: "66666666-6666-4666-8666-666666666666" };
+  const equal = [{ id: "a", avaible_quantity: 5, min_quantity: 5 }, { id: "b", avaible_quantity: 2, min_quantity: 2 }];
+  const low = [equal[0], { id: "b", avaible_quantity: 1, min_quantity: 2 }];
+  for (const scenario of [
+    { name: "creation without supplies", method: "createShift", supplies: [], error: ERROR_CODES.AMBULANCE_WITHOUT_SUPPLIES },
+    { name: "creation with one shortage among sufficient supplies", method: "createShift", supplies: low, error: ERROR_CODES.AMBULANCE_SUPPLIES_BELOW_MINIMUM },
+    { name: "creation with zero available stock", method: "createShift", supplies: [{ avaible_quantity: 0, min_quantity: 1 }], error: ERROR_CODES.AMBULANCE_SUPPLIES_BELOW_MINIMUM },
+    { name: "creation exactly at all minimums", method: "createShift", supplies: equal },
+    { name: "creation above minimums", method: "createShift", supplies: [{ avaible_quantity: 10, min_quantity: 2 }] },
+    { name: "changing ambulance without supplies", method: "editShift", supplies: [], error: ERROR_CODES.AMBULANCE_WITHOUT_SUPPLIES },
+    { name: "changing ambulance with a shortage", method: "editShift", supplies: low, error: ERROR_CODES.AMBULANCE_SUPPLIES_BELOW_MINIMUM },
+    { name: "changing ambulance exactly at minimums", method: "editShift", supplies: equal },
+    { name: "editing other fields with the same ambulance skips stock validation", method: "editShift", supplies: [], sameAmbulance: true },
+    { name: "unchanged shift skips stock validation", method: "editShift", supplies: [], sameAmbulance: true, unchanged: true },
+    { name: "existing checklist restriction remains enforced", method: "editShift", supplies: equal, checklistConflict: true, error: "DELEGATION_MISMATCH" },
+  ]) {
+    await t.test(scenario.name, async (t) => {
+      const tx = { LOCK: { UPDATE: "UPDATE" }, commit: t.mock.fn(async () => {}), rollback: t.mock.fn(async () => {}) };
+      t.mock.method(sequelize, "transaction", async () => tx);
+      const links = t.mock.method(DelegationScope.prototype, "assertShiftLinks", async () => {});
+      const checklist = t.mock.method(DelegationScope.prototype, "assertShiftChecklist", async () => {
+        if (scenario.checklistConflict) throw "DELEGATION_MISMATCH";
+      });
+      t.mock.method(DelegationScope.prototype, "delegationOf", async () => actor.delegationId);
+      t.mock.method(Ambulance, "findOne", async () => ({ id: base.ambulanceId, number: "AMB-01" }));
+      t.mock.method(Guard, "findOne", async () => ({ id: base.guardId }));
+      t.mock.method(User, "findOne", async () => ({ id: "assigned-user" }));
+      const stock = t.mock.method(SupplyAmbulance, "findAll", async (options) => {
+        assert.equal(options.transaction, tx);
+        assert.equal(options.lock, tx.LOCK.UPDATE);
+        assert.deepEqual(options.where[Op.and][0], { ambulance_id: base.ambulanceId });
+        assert.ok(options.where[Op.and][1].id[Op.in].val.includes(actor.delegationId));
+        return scenario.supplies;
+      });
+      const inventoryUpdate = t.mock.method(SupplyAmbulance, "update", () => assert.fail("stock must not be changed"));
+      const update = t.mock.fn(async () => {});
+      t.mock.method(Shift, "findOne", async () => ({
+        id: base.id, name: scenario.unchanged ? base.name : "Previous name",
+        ambulance_id: scenario.sameAmbulance ? base.ambulanceId : "old-ambulance",
+        guard_id: base.guardId, paramedical_id: base.paramedicalId, driver_id: base.driverId, update,
+      }));
+      const timestamp = new Date("2026-11-30T00:00:00Z");
+      const create = t.mock.method(Shift, "create", async (values, options) => {
+        assert.equal(options.transaction, tx);
+        return { id: base.id, ...values, get: () => timestamp };
+      });
+      const logs = t.mock.method(LogsService.prototype, "create", async () => {});
+      const service = new ShiftsService();
+      if (scenario.error) {
+        await assert.rejects(service[scenario.method](actor, base, actor.id), (error) => error === scenario.error);
+        assert.equal(tx.rollback.mock.callCount(), 1);
+        assert.equal(tx.commit.mock.callCount(), 0);
+        assert.equal(create.mock.callCount(), 0);
+        assert.equal(update.mock.callCount(), 0);
+        assert.equal(logs.mock.callCount(), 0);
+      } else {
+        const response = await service[scenario.method](actor, base, actor.id);
+        if (scenario.method === "createShift") {
+          assert.deepEqual(response, {
+            success: true,
+            data: { id: base.id, name: "Turno AMB-01", ambulance: { id: base.ambulanceId }, guard: { id: base.guardId },
+              paramedical: { id: base.paramedicalId }, driver: { id: base.driverId }, createdAt: timestamp, updatedAt: timestamp },
+          });
+          assert.equal(create.mock.callCount(), 1);
+        } else {
+          assert.deepEqual(response, { success: true });
+          assert.equal(update.mock.callCount(), scenario.unchanged ? 0 : 1);
+        }
+        assert.equal(tx.commit.mock.callCount(), 1);
+        assert.equal(tx.rollback.mock.callCount(), 0);
+      }
+      assert.equal(links.mock.callCount(), 1);
+      assert.equal(checklist.mock.callCount(), scenario.method === "editShift" ? 1 : 0);
+      assert.equal(stock.mock.callCount(), scenario.sameAmbulance || scenario.checklistConflict ? 0 : 1);
+      assert.equal(inventoryUpdate.mock.callCount(), 0);
+    });
+  }
+});
+
+test("shift stock errors retain HTTP 400 and are documented for creation and edits", async () => {
+  const { ShiftsController } = require("../src/presentation/controllers/shifts.controller");
+  const { swaggerSpec } = require("../src/docs/swagger");
+  const id = "11111111-1111-4111-8111-111111111111";
+  for (const [path, verb, method] of [["/api/shifts/create", "post", "createShift"], ["/api/shifts/edit/{id}", "put", "editShift"]]) {
+    const operation = swaggerSpec.paths[path][verb];
+    for (const error of ["AMBULANCE_WITHOUT_SUPPLIES", "AMBULANCE_SUPPLIES_BELOW_MINIMUM"]) {
+      const controller = new ShiftsController({ [method]: async () => { throw error; } });
+      const failure = await new Promise((resolve) => controller[method]({
+        user: { id }, params: { id }, body: { name: "Turno", ambulanceId: id, guardId: id, paramedicalId: id, driverId: id },
+      }, {}, resolve));
+      assert.equal(failure.statusCode, 400);
+      assert.equal(failure.message, error);
+      assert.ok(operation.responses[400].description.includes(error));
+      assert.ok(Object.values(operation.responses[400].content["application/json"].examples).some((example) => example.value.error === error));
+    }
+  }
+});

@@ -3,6 +3,10 @@
  * /api/shifts/create:
  *   post:
  *     summary: Crear turno
+ *     description: >
+ *       La ambulancia debe tener al menos un insumo registrado y todos sus insumos
+ *       deben tener avaible_quantity mayor o igual a min_quantity.
+ *       La validación se realiza dentro de la transacción antes de crear el turno.
  *     tags: ['ENDPOINTS Gestión de turnos']
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -39,10 +43,18 @@
  *                     createdAt: "2025-10-27T14:31:00.467Z"
  *                     updatedAt: "2025-10-27T14:31:00.467Z"
  *       400:
- *         description: Datos inválidos
+ *         description: >
+ *           Datos inválidos. AMBULANCE_WITHOUT_SUPPLIES si la ambulancia no tiene insumos;
+ *           AMBULANCE_SUPPLIES_BELOW_MINIMUM si algún insumo tiene cantidad disponible
+ *           inferior a su mínimo.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             examples:
+ *               withoutSupplies:
+ *                 value: { success: false, error: AMBULANCE_WITHOUT_SUPPLIES }
+ *               belowMinimum:
+ *                 value: { success: false, error: AMBULANCE_SUPPLIES_BELOW_MINIMUM }
  *       401:
  *         description: No autorizado
  *         content:
@@ -58,6 +70,12 @@
  *     description: >
  *       Requiere el nombre del turno y los cuatro identificadores relacionados.
  *       Si no se envía name, devuelve HTTP 400 con el error MISSING_NAME.
+ *       Solo cuando cambia ambulanceId se valida que la nueva ambulancia tenga insumos
+ *       registrados y que todos tengan avaible_quantity mayor o igual a min_quantity.
+ *       Al conservar la ambulancia no se aplica esta validación de inventario.
+ *       Se mantiene la restricción existente que impide cambiar de ambulancia si
+ *       el turno tiene un checklist de ambulancia asociado a una ambulancia distinta
+ *       de la solicitada (DELEGATION_MISMATCH).
  *     tags: ['ENDPOINTS Gestión de turnos']
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -94,10 +112,18 @@
  *                 value:
  *                   success: true
  *       400:
- *         description: Datos inválidos
+ *         description: >
+ *           Datos inválidos. AMBULANCE_WITHOUT_SUPPLIES si la ambulancia no tiene insumos;
+ *           AMBULANCE_SUPPLIES_BELOW_MINIMUM si algún insumo tiene cantidad disponible
+ *           inferior a su mínimo. En edición, estos errores solo aplican al cambiar ambulanceId.
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
+ *             examples:
+ *               withoutSupplies:
+ *                 value: { success: false, error: AMBULANCE_WITHOUT_SUPPLIES }
+ *               belowMinimum:
+ *                 value: { success: false, error: AMBULANCE_SUPPLIES_BELOW_MINIMUM }
  *       401:
  *         description: No autorizado
  *         content:
