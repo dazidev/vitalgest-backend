@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { ERROR_CODES, SuppliesControllerInterface } from "../../domain";
 import { SuppliesService } from "../services/supplies.service";
@@ -96,7 +97,7 @@ export class SuppliesController implements SuppliesControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.suppliesService
-      .getSupplies(req.user!, id, paginationDto!)
+      .getSupplies(req.user!, id, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(CustomError.from(err)));
   }

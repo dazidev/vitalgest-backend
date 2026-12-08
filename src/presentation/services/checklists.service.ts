@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 //import { promises as fs } from "fs";
@@ -586,9 +587,9 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
   //* QUESTIONS
 
-  private async findAmbQuestions(actor: AccessContext, categoryIds?: string[]) {
+  private async findAmbQuestions(actor: AccessContext, categoryIds?: string[], search?: string) {
     const scope = new DelegationScope(actor);
-    const questions = await Question.findAll({ where: scope.where("Question", categoryIds ? { category_id: { [Op.in]: categoryIds } } : {}),
+    const questions = await Question.findAll({ where: withSearch("Question", search, scope.where("Question", categoryIds ? { category_id: { [Op.in]: categoryIds } } : {})),
       include: [
         {
           model: QuestionCategory,
@@ -619,9 +620,9 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     }));
   }
 
-  async getAmbQuestions(actor: AccessContext): Promise<object> {
+  async getAmbQuestions(actor: AccessContext, search?: string): Promise<object> {
 
-    const questions = await this.findAmbQuestions(actor);
+    const questions = await this.findAmbQuestions(actor, undefined, search);
 
     return {
       success: true,
@@ -629,7 +630,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     };
   }
 
-  async getAmbQuestionPerCategory(actor: AccessContext, categoryOrder: number): Promise<object> {
+  async getAmbQuestionPerCategory(actor: AccessContext, categoryOrder: number, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const categories = await QuestionCategory.findAll({
       where: scope.where("QuestionCategory", { order: categoryOrder }),
@@ -643,7 +644,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       };
     }
 
-    const questions = await this.findAmbQuestions(actor, categories.map((category) => category.id));
+    const questions = await this.findAmbQuestions(actor, categories.map((category) => category.id), search);
 
     return {
       success: true,

@@ -19,7 +19,7 @@ export interface AmbulancesServiceInterface {
     ambulanceEntityDto: AmbulanceEntityDto,
     userId: string,
   ): Promise<object>;
-  getAmbulances(actor: AccessContext, paginationDto: PaginationDto): Promise<object>;
+  getAmbulances(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object>;
   getOneAmbulance(actor: AccessContext, id: string): Promise<object>;
 
   //* Supplies
@@ -38,7 +38,7 @@ export interface AmbulancesServiceInterface {
     supplyAmbEntityDto: SupplyAmbEntityDto,
     userId: string,
   ): Promise<object>;
-  getAmbSupplies(actor: AccessContext, ambulanceId: string, paginationDto: PaginationDto): Promise<object>;
+  getAmbSupplies(actor: AccessContext, ambulanceId: string, paginationDto: PaginationDto, search?: string): Promise<object>;
   getOneAmbSupply(actor: AccessContext, supplyAmbEntityDto: SupplyAmbEntityDto): Promise<object>;
-  getAreas(): Promise<object>;
+  getAreas(search?: string): Promise<object>;
 }

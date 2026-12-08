@@ -3,8 +3,8 @@ import { PaginationDto } from "../../application";
 import { DelegationEntity } from "../entities/delegation.entity";
 
 export interface DelegationsServiceInterface {
-  getStates(): Promise<object>;
-  getMunicipalities(state: number): Promise<object>;
+  getStates(search?: string): Promise<object>;
+  getMunicipalities(state: number, search?: string): Promise<object>;
   createDelegation(
     actor: AccessContext,
     delegationEntity: DelegationEntity,
@@ -16,6 +16,6 @@ export interface DelegationsServiceInterface {
     userId: string,
   ): Promise<object>;
   deleteDelegation(actor: AccessContext, id: string, userId: string): Promise<object>;
-  getDelegations(actor: AccessContext, paginationDto: PaginationDto): Promise<object>;
+  getDelegations(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object>;
   getDelegation(actor: AccessContext, id: string): Promise<object>;
 }

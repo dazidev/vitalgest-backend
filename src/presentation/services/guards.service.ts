@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import { Op, literal, WhereOptions, Transaction, UniqueConstraintError } from "sequelize";
@@ -296,17 +297,17 @@ export class GuardsService implements GuardsServiceInterface {
     }
   }
 
-  async getMyGuards(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+  async getMyGuards(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object> {
     const userId = sequelize.escape(actor.id);
     return this.listGuards(actor, paginationDto, {
       [Op.or]: [
         { guard_chief: actor.id },
         { id: { [Op.in]: literal(`(SELECT s.guard_id FROM shifts s WHERE s.paramedical_id=${userId} OR s.driver_id=${userId})`) } },
       ],
-    });
+    }, search);
   }
 
-  async getMyChecklists(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+  async getMyChecklists(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object> {
     if (actor.role !== "paramedical" && actor.role !== "vehicle_operator") {
       throw ERROR_CODES.UNAUTHORIZED_RANK;
     }
@@ -317,7 +318,7 @@ export class GuardsService implements GuardsServiceInterface {
     const { limit, offset } = paginationDto;
     try {
       const { count, rows } = await (model as typeof ChecklistSupply).findAndCountAll({
-        where: scope.where(resource),
+        where: withSearch(resource, search, scope.where(resource)),
         distinct: true,
         order: [["createdAt", "DESC"], ["id", "ASC"]],
         attributes: [
@@ -347,16 +348,16 @@ export class GuardsService implements GuardsServiceInterface {
     }
   }
 
-  async getGuards(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
-    return this.listGuards(actor, paginationDto);
+  async getGuards(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object> {
+    return this.listGuards(actor, paginationDto, {}, search);
   }
 
-  private async listGuards(actor: AccessContext, paginationDto: PaginationDto, conditions: WhereOptions = {}): Promise<object> {
+  private async listGuards(actor: AccessContext, paginationDto: PaginationDto, conditions: WhereOptions = {}, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
 
     try {
-      const { count, rows: guards } = await Guard.findAndCountAll({ where: scope.where("Guard", conditions),
+      const { count, rows: guards } = await Guard.findAndCountAll({ where: withSearch("Guard", search, scope.where("Guard", conditions)),
         distinct: true,
         order: [
           ["createdAt", "DESC"],

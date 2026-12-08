@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { CheckListsControllerInterface, ERROR_CODES } from "../../domain";
 import { ChecklistsService } from "../services/checklists.service";
@@ -137,13 +138,13 @@ export class ChecklistsController implements CheckListsControllerInterface {
         return next(CustomError.badRequest(ERROR_CODES.INVALID_CATEGORY));
 
       this.checklistsService
-        .getAmbQuestionPerCategory(req.user!, category)
+        .getAmbQuestionPerCategory(req.user!, category, readSearch(req.query.search))
         .then((response) => res.json(response))
         .catch((err) => next(CustomError.from(err)));
       return;
     }
     this.checklistsService
-      .getAmbQuestions(req.user!)
+      .getAmbQuestions(req.user!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(CustomError.from(err)));
   }

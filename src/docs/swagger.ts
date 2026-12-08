@@ -1,4 +1,5 @@
 import path from "path";
+import { applySearchDocumentation } from "./search.docs";
 import swaggerJSDoc from "swagger-jsdoc";
 import { applyAccessDocumentation } from "./access.docs";
 
@@ -228,3 +229,5 @@ export const swaggerSpec = swaggerJSDoc({
 });
 
 applyAccessDocumentation(swaggerSpec);
+
+applySearchDocumentation(swaggerSpec);

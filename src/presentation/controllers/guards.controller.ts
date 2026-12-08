@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { ERROR_CODES, GuardsControllerInterface } from "../../domain";
 import { CustomError, GuardsEntityDto, PaginationDto } from "../../application";
@@ -79,7 +80,7 @@ export class GuardsController implements GuardsControllerInterface {
     }
     const [error, pagination] = PaginationDto.validate({ limit: req.query.limit, offset: req.query.offset });
     if (error) throw CustomError.from(error);
-    this.guardsService.getMyGuards(req.user, pagination!)
+    this.guardsService.getMyGuards(req.user, pagination!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(CustomError.from(err)));
   }
@@ -91,7 +92,7 @@ export class GuardsController implements GuardsControllerInterface {
     }
     const [error, pagination] = PaginationDto.validate({ limit: req.query.limit, offset: req.query.offset });
     if (error) throw CustomError.from(error);
-    this.guardsService.getMyChecklists(req.user, pagination!)
+    this.guardsService.getMyChecklists(req.user, pagination!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(CustomError.from(err)));
   }
@@ -107,7 +108,7 @@ export class GuardsController implements GuardsControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.guardsService
-      .getGuards(req.user!, paginationDto!)
+      .getGuards(req.user!, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((error) => next(CustomError.from(error)));
   }

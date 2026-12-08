@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 
 import { QuestionsControllerInterface, ERROR_CODES } from "../../domain";
@@ -53,7 +54,7 @@ export class QuestionsController implements QuestionsControllerInterface {
 
   getCategories(req: Request, res: Response, next: NextFunction): void {
     this.questionsService
-      .getCategories(req.user!)
+      .getCategories(req.user!, readSearch(req.query.search))
       .then((response) => res.status(200).json(response))
       .catch((error) => next(this.handleError(error)));
   }
@@ -161,7 +162,7 @@ export class QuestionsController implements QuestionsControllerInterface {
     }
 
     this.questionsService
-      .getSubcategories(req.user!, typeof categoryId === "string" ? categoryId : undefined)
+      .getSubcategories(req.user!, typeof categoryId === "string" ? categoryId : undefined, readSearch(req.query.search))
       .then((response) => res.status(200).json(response))
       .catch((error) => next(this.handleError(error)));
   }
@@ -286,6 +287,7 @@ export class QuestionsController implements QuestionsControllerInterface {
         paginationDto!,
         categoryId as string | undefined,
         subcategoryId as string | undefined,
+        readSearch(req.query.search),
       )
       .then((response) => res.status(200).json(response))
       .catch((error) => next(this.handleError(error)));

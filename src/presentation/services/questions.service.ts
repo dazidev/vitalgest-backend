@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import {
@@ -178,10 +179,10 @@ export class QuestionsService implements QuestionsServiceInterface {
 
   //* CATEGORIES
 
-  async getCategories(actor: AccessContext): Promise<object> {
+  async getCategories(actor: AccessContext, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     try {
-      const categories = await QuestionCategory.findAll({ where: scope.where("QuestionCategory"),
+      const categories = await QuestionCategory.findAll({ where: withSearch("QuestionCategory", search, scope.where("QuestionCategory")),
         order: [["order", "ASC"]],
       });
 
@@ -458,7 +459,7 @@ export class QuestionsService implements QuestionsServiceInterface {
 
   //* SUBCATEGORIES
 
-  async getSubcategories(actor: AccessContext, categoryId?: string): Promise<object> {
+  async getSubcategories(actor: AccessContext, categoryId?: string, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     try {
       if (categoryId !== undefined) {
@@ -467,7 +468,7 @@ export class QuestionsService implements QuestionsServiceInterface {
         if (!category) throw ERROR_CODES.QUESTION_CATEGORY_NOT_FOUND;
       }
 
-      const subcategories = await QuestionSubcategory.findAll({ where: scope.where("QuestionSubcategory", categoryId ? { category_id: categoryId } : {}),
+      const subcategories = await QuestionSubcategory.findAll({ where: withSearch("QuestionSubcategory", search, scope.where("QuestionSubcategory", categoryId ? { category_id: categoryId } : {})),
         include: [
           {
             model: QuestionCategory,
@@ -876,18 +877,19 @@ export class QuestionsService implements QuestionsServiceInterface {
     paginationDto: PaginationDto,
     categoryId?: string,
     subcategoryId?: string,
+    search?: string,
   ): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
 
     try {
       const { count, rows: questions } = await Question.findAndCountAll({
-        where: scope.where("Question", {
+        where: withSearch("Question", search, scope.where("Question", {
           ...(categoryId !== undefined ? { category_id: categoryId } : {}),
           ...(subcategoryId !== undefined
             ? { subcategory_id: subcategoryId }
             : {}),
-        }),
+        })),
         include: [
           {
             model: QuestionCategory,

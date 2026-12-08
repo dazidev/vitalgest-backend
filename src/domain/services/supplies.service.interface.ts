@@ -17,6 +17,7 @@ export interface SuppliesServiceInterface {
     actor: AccessContext,
     pharmacyId: string,
     paginationDto: PaginationDto,
+    search?: string,
   ): Promise<object>;
   getOneSupply(actor: AccessContext, id: string): Promise<object>;
 }

@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import {
   CustomError,
@@ -22,7 +23,7 @@ export class SupplyReportsController {
     if (error) throw CustomError.from(error);
 
     this.supplyReportsService
-      .getReports(req.user!, paginationDto!)
+      .getReports(req.user!, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((error) => next(CustomError.from(error)));
   }

@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { ERROR_CODES, ShiftsControllerInterface } from "../../domain";
 import { CustomError, PaginationDto, ShiftEntityDto } from "../../application";
@@ -90,7 +91,7 @@ export class ShiftsController implements ShiftsControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.shiftsService
-      .getShifts(req.user!, id, paginationDto!)
+      .getShifts(req.user!, id, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((error) => next(CustomError.from(error)));
   }

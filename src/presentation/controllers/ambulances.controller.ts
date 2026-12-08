@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { AmbulancesControllerInterface, ERROR_CODES } from "../../domain";
 import {
@@ -12,9 +13,9 @@ import { AmbulancesService } from "../services/ambulance.service";
 export class AmbulancesController implements AmbulancesControllerInterface {
   constructor(public readonly ambulancesService: AmbulancesService) {}
 
-  getAreas(_req: Request, res: Response, next: NextFunction): void {
+  getAreas(req: Request, res: Response, next: NextFunction): void {
     this.ambulancesService
-      .getAreas()
+      .getAreas(readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(CustomError.from(err)));
   }
@@ -88,7 +89,7 @@ export class AmbulancesController implements AmbulancesControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.ambulancesService
-      .getAmbulances(req.user!, paginationDto!)
+      .getAmbulances(req.user!, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((error) => next(CustomError.from(error)));
   }
@@ -193,7 +194,7 @@ export class AmbulancesController implements AmbulancesControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.ambulancesService
-      .getAmbSupplies(req.user!, id, paginationDto!)
+      .getAmbSupplies(req.user!, id, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(CustomError.from(err)));
   }

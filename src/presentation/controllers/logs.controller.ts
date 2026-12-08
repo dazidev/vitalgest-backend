@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { CustomError, FindLogsDto } from "../../application";
 import { LogsService } from "../services/logs.service";
@@ -26,7 +27,7 @@ export class LogsController {
     }
 
     this.logsService
-      .findAll(req.user!, findLogsDto!)
+      .findAll(req.user!, findLogsDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((error) => {
         if (typeof error === "string") {
@@ -37,9 +38,9 @@ export class LogsController {
       });
   }
 
-  getFilters(_req: Request, res: Response, next: NextFunction): void {
+  getFilters(req: Request, res: Response, next: NextFunction): void {
     try {
-      const filters = this.logsService.getFilters();
+      const filters = this.logsService.getFilters(readSearch(req.query.search));
 
       res.json({
         success: true,

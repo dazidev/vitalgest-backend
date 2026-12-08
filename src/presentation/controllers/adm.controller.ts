@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { AdmControllerInterface, ERROR_CODES } from "../../domain";
 import { AdmService } from "../services/adm.service";
@@ -94,7 +95,7 @@ export class AdmController implements AdmControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.admService
-      .getAllUsers(req.user!, paginationDto!)
+      .getAllUsers(req.user!, paginationDto!, readSearch(req.query.search))
       .then((user) => res.status(200).json(user))
       .catch((error) => next(this.handleError(error)));
   }

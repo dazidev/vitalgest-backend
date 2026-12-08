@@ -357,7 +357,7 @@ test("personal guard controllers ignore supplied identity, require authenticatio
   for (const path of ["/api/guards/me", "/api/guards/me/checklists"]) {
     const operation = swaggerSpec.paths[path].get;
     assert.deepEqual(operation.tags, ["ENDPOINTS Gestión de guardias"]);
-    assert.equal(operation.parameters.length, 2);
+    assert.equal(operation.parameters.length, 3);
     assert.equal(operation.parameters[0].name, "limit");
     assert.equal(operation.parameters[0].schema.minimum, 1);
     assert.equal(operation.parameters[1].name, "offset");

@@ -8,7 +8,7 @@ import {
 
 export interface QuestionsServiceInterface {
   //* Categories
-  getCategories(actor: AccessContext): Promise<object>;
+  getCategories(actor: AccessContext, search?: string): Promise<object>;
   getCategory(actor: AccessContext, id: string): Promise<object>;
   createCategory(
     actor: AccessContext,
@@ -23,7 +23,7 @@ export interface QuestionsServiceInterface {
   deleteCategory(actor: AccessContext, id: string, userId: string): Promise<object>;
 
   //* Subcategories
-  getSubcategories(actor: AccessContext, categoryId?: string): Promise<object>;
+  getSubcategories(actor: AccessContext, categoryId?: string, search?: string): Promise<object>;
   getSubcategory(actor: AccessContext, id: string): Promise<object>;
   createSubcategory(
     actor: AccessContext,
@@ -43,6 +43,7 @@ export interface QuestionsServiceInterface {
     paginationDto: PaginationDto,
     categoryId?: string,
     subcategoryId?: string,
+    search?: string,
   ): Promise<object>;
   getQuestion(actor: AccessContext, id: string): Promise<object>;
   createQuestion(

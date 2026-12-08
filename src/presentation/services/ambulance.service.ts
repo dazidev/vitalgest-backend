@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import { Transaction } from "sequelize";
@@ -28,8 +29,8 @@ import { LogsService } from "./logs.service";
 export class AmbulancesService implements AmbulancesServiceInterface {
   private readonly logsService = new LogsService();
 
-  async getAreas(): Promise<object> {
-    const areas = await AreaAmbulance.findAll();
+  async getAreas(search?: string): Promise<object> {
+    const areas = await AreaAmbulance.findAll({ where: withSearch("Area", search) });
     if (!areas) throw ERROR_CODES.AREAS_NOT_FOUND;
 
     return {
@@ -267,11 +268,11 @@ export class AmbulancesService implements AmbulancesServiceInterface {
     }
   }
 
-  async getAmbulances(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+  async getAmbulances(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
 
-    const { count, rows: ambulances } = await Ambulance.findAndCountAll({ where: scope.where("Ambulance"),
+    const { count, rows: ambulances } = await Ambulance.findAndCountAll({ where: withSearch("Ambulance", search, scope.where("Ambulance")),
       order: [
         ["createdAt", "DESC"],
         ["id", "ASC"],
@@ -582,6 +583,7 @@ export class AmbulancesService implements AmbulancesServiceInterface {
     actor: AccessContext,
     ambulanceId: string,
     paginationDto: PaginationDto,
+    search?: string,
   ): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
@@ -590,7 +592,7 @@ export class AmbulancesService implements AmbulancesServiceInterface {
       if (!ambulance) throw ERROR_CODES.AMBULANCE_NOT_FOUND;
 
       const { count, rows: supplies } = await SupplyAmbulance.findAndCountAll({
-        where: scope.where("SupplyAmbulance", { ambulance_id: ambulanceId }),
+        where: withSearch("SupplyAmbulance", search, scope.where("SupplyAmbulance", { ambulance_id: ambulanceId })),
         order: [
           ["createdAt", "DESC"],
           ["id", "ASC"],

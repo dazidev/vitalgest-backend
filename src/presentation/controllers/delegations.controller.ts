@@ -1,3 +1,4 @@
+import { readSearch } from "../../infrastructure/helpers/list-search";
 import { Request, Response, NextFunction } from "express";
 import { DelegationsControllerInterface, ERROR_CODES } from "../../domain";
 import { DelegationsService } from "../services/delegations.service";
@@ -22,9 +23,9 @@ export class DelegationsController implements DelegationsControllerInterface {
     return CustomError.from(error);
   };
 
-  getStates(_req: Request, res: Response, next: NextFunction): void {
+  getStates(req: Request, res: Response, next: NextFunction): void {
     this.delegationsService
-      .getStates()
+      .getStates(readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(this.handleError(err)));
   }
@@ -41,7 +42,7 @@ export class DelegationsController implements DelegationsControllerInterface {
       throw CustomError.badRequest(ERROR_CODES.INVALID_STATE_ID);
 
     this.delegationsService
-      .getMunicipalities(parseInt(stateId))
+      .getMunicipalities(parseInt(stateId), readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(this.handleError(err)));
   }
@@ -119,7 +120,7 @@ export class DelegationsController implements DelegationsControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.delegationsService
-      .getDelegations(req.user!, paginationDto!)
+      .getDelegations(req.user!, paginationDto!, readSearch(req.query.search))
       .then((response) => res.json(response))
       .catch((err) => next(this.handleError(err)));
   }
@@ -160,7 +161,7 @@ export class DelegationsController implements DelegationsControllerInterface {
     if (error) throw CustomError.from(error);
 
     this.delegationsService
-      .getMembers(req.user!, id, paginationDto!)
+      .getMembers(req.user!, id, paginationDto!, readSearch(req.query.search))
       .then((user) => res.status(200).json(user))
       .catch((error) => next(this.handleError(error)));
   }

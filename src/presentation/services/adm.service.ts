@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { mapUserRow } from "../mappers/user.mapper";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
@@ -281,12 +282,12 @@ export class AdmService implements AdmServiceInterface {
     }
   }
 
-  async getAllUsers(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+  async getAllUsers(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset, role } = paginationDto;
 
     try {
-      const { count, rows: users } = await User.findAndCountAll({ where: scope.where("User", role !== undefined ? { role } : {}),
+      const { count, rows: users } = await User.findAndCountAll({ where: withSearch("User", search, scope.where("User", role !== undefined ? { role } : {})),
         order: [
           ["createdAt", "DESC"],
           ["id", "ASC"],

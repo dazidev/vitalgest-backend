@@ -12,6 +12,6 @@ export interface AdmServiceInterface {
     password: string,
     userId: string,
   ): Promise<object>;
-  getAllUsers(actor: AccessContext, paginationDto: PaginationDto): Promise<object>;
+  getAllUsers(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object>;
   getUserById(actor: AccessContext, id: string): Promise<object>;
 }

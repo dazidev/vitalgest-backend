@@ -10,8 +10,8 @@ import {
 
 export interface ChecklistsServiceInterface {
   //* Checklist ambulances
-  getAmbQuestions(actor: AccessContext): Promise<object>;
-  getAmbQuestionPerCategory(actor: AccessContext, category: number): Promise<object>;
+  getAmbQuestions(actor: AccessContext, search?: string): Promise<object>;
+  getAmbQuestionPerCategory(actor: AccessContext, category: number, search?: string): Promise<object>;
 
   createAmbChecklist(
     actor: AccessContext,

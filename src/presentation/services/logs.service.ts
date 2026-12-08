@@ -1,3 +1,4 @@
+import { withSearch, matchesSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import { Op, Transaction, WhereOptions } from "sequelize";
@@ -38,7 +39,7 @@ export class LogsService {
     );
   }
 
-  async findAll(actor: AccessContext, findLogsDto: FindLogsDto): Promise<object> {
+  async findAll(actor: AccessContext, findLogsDto: FindLogsDto, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset, entity, action, userId, userSearch, from, to } =
       findLogsDto;
@@ -86,7 +87,7 @@ export class LogsService {
     }
 
     const { count, rows } = await Log.findAndCountAll({
-      where: scope.where("Log", where),
+      where: withSearch("Log", search, scope.where("Log", where)),
       include: [
         {
           model: User,
@@ -133,8 +134,8 @@ export class LogsService {
     };
   }
 
-  getFilters(): { categories: LogCategory[] } {
-    return {
+  getFilters(search?: string): { categories: LogCategory[] } {
+    const filters = {
       categories: [
         {
           entity: LogEntities.user,
@@ -193,6 +194,13 @@ export class LogsService {
           actions: Object.values(LogActions.questions.question),
         },
       ],
+    };
+    if (!search) return filters;
+    return {
+      categories: filters.categories.flatMap((category) => {
+        const actions = category.actions.filter((action) => matchesSearch(search, [category.entity, action]));
+        return actions.length ? [{ ...category, actions }] : [];
+      }),
     };
   }
 }

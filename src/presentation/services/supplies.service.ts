@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import { Transaction } from "sequelize";
@@ -274,6 +275,7 @@ export class SuppliesService implements SuppliesServiceInterface {
     actor: AccessContext,
     pharmacyId: string,
     paginationDto: PaginationDto,
+    search?: string,
   ): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
@@ -286,7 +288,7 @@ export class SuppliesService implements SuppliesServiceInterface {
       if (!pharmacy) throw ERROR_CODES.PHARMACY_NOT_FOUND;
 
       const { count, rows: supplies } = await Supply.findAndCountAll({
-        where: scope.where("Supply", { pharmacy_id: pharmacyId }),
+        where: withSearch("Supply", search, scope.where("Supply", { pharmacy_id: pharmacyId })),
         order: [
           ["createdAt", "DESC"],
           ["id", "ASC"],

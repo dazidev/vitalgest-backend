@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import { Transaction } from "sequelize";
@@ -350,13 +351,14 @@ export class ShiftsService implements ShiftsServiceInterface {
     actor: AccessContext,
     guardId: string,
     paginationDto: PaginationDto,
+    search?: string,
   ): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
 
     try {
       const { count, rows: shifts } = await Shift.findAndCountAll({
-        where: scope.where("Shift", { guard_id: guardId }),
+        where: withSearch("Shift", search, scope.where("Shift", { guard_id: guardId })),
 
         order: [
           ["createdAt", "DESC"],

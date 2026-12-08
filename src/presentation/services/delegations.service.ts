@@ -1,3 +1,4 @@
+import { withSearch } from "../../infrastructure/helpers/list-search";
 import { AccessContext } from "../../domain/interfaces/access-context.interface";
 import { DelegationScope } from "../../infrastructure/helpers/delegation-scope";
 import {
@@ -81,12 +82,12 @@ export class DelegationsService implements DelegationsServiceInterface {
     return name;
   }
 
-  async getStates(): Promise<object> {
-    const states = await State.findAll().catch((_error) => {
+  async getStates(search?: string): Promise<object> {
+    const states = await State.findAll({ where: withSearch("State", search) }).catch((_error) => {
       throw ERROR_CODES.UNKNOWN_DB_ERROR;
     });
 
-    if (states.length === 0) throw ERROR_CODES.STATES_NOT_FOUND;
+    if (states.length === 0 && !search) throw ERROR_CODES.STATES_NOT_FOUND;
 
     const results = await Promise.all(
       states.map(async (state) => {
@@ -111,7 +112,7 @@ export class DelegationsService implements DelegationsServiceInterface {
     };
   }
 
-  async getMunicipalities(state: number): Promise<object> {
+  async getMunicipalities(state: number, search?: string): Promise<object> {
     const exists = await State.findOne({ where: { id: state } }).catch(
       (_error) => {
         throw ERROR_CODES.UNKNOWN_DB_ERROR;
@@ -121,12 +122,12 @@ export class DelegationsService implements DelegationsServiceInterface {
     if (!exists) throw ERROR_CODES.STATE_NOT_FOUND;
 
     const municipalities = await Municipality.findAll({
-      where: { state_id: state },
+      where: withSearch("Municipality", search, { state_id: state }),
     }).catch((_error) => {
       throw ERROR_CODES.UNKNOWN_DB_ERROR;
     });
 
-    if (municipalities.length === 0) throw ERROR_CODES.MUNICIPALITIES_NOT_FOUND;
+    if (municipalities.length === 0 && !search) throw ERROR_CODES.MUNICIPALITIES_NOT_FOUND;
 
     const formatMunicipalities = municipalities.map((m) => ({
       id: m.id,
@@ -351,11 +352,11 @@ export class DelegationsService implements DelegationsServiceInterface {
     }
   }
 
-  async getDelegations(actor: AccessContext, paginationDto: PaginationDto): Promise<object> {
+  async getDelegations(actor: AccessContext, paginationDto: PaginationDto, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset } = paginationDto;
 
-    const { count, rows: delegations } = await Delegation.findAndCountAll({ where: scope.where("Delegation"),
+    const { count, rows: delegations } = await Delegation.findAndCountAll({ where: withSearch("Delegation", search, scope.where("Delegation")),
       order: [
         ["createdAt", "DESC"],
         ["id", "ASC"],
@@ -414,7 +415,7 @@ export class DelegationsService implements DelegationsServiceInterface {
     };
   }
 
-  async getMembers(actor: AccessContext, id: string, paginationDto: PaginationDto): Promise<object> {
+  async getMembers(actor: AccessContext, id: string, paginationDto: PaginationDto, search?: string): Promise<object> {
     const scope = new DelegationScope(actor);
     const { limit, offset, role } = paginationDto;
 
@@ -428,10 +429,10 @@ export class DelegationsService implements DelegationsServiceInterface {
 
         ...(limit !== undefined ? { limit } : {}),
         ...(offset !== undefined ? { offset } : {}),
-        where: scope.where("User", {
+        where: withSearch("User", search, scope.where("User", {
           delegation_id: id,
           ...(role !== undefined ? { role } : {}),
-        }),
+        })),
       });
 
       const data = users.map(mapUserRow);
