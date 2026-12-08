@@ -46,13 +46,24 @@ import { LogsService } from "./logs.service";
 export class ChecklistsService implements ChecklistsServiceInterface {
   private readonly logsService = new LogsService();
 
-  private async getSupplyChecklistForOperation(actor: AccessContext, id: string, transaction: Transaction) {
+  private async getSupplyChecklistForOperation(
+    actor: AccessContext,
+    id: string,
+    transaction: Transaction,
+  ) {
     // Existence is checked separately so an unknown ID is not an access error.
     const checklist = await ChecklistSupply.findOne({
-      where: { id }, transaction, lock: transaction.LOCK.UPDATE,
+      where: { id },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
     });
-    if (!checklist) throw CustomError.notFound(ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND);
-    const delegationId = await new DelegationScope(actor).delegationOf("ChecklistSupply", id, transaction);
+    if (!checklist)
+      throw CustomError.notFound(ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND);
+    const delegationId = await new DelegationScope(actor).delegationOf(
+      "ChecklistSupply",
+      id,
+      transaction,
+    );
     return { checklist, delegationId };
   }
 
@@ -105,7 +116,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (logError) throw logError;
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -136,12 +151,14 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const { checklist, delegationId: eventDelegationId } = await this.getSupplyChecklistForOperation(actor, id!, tx);
+      const { checklist, delegationId: eventDelegationId } =
+        await this.getSupplyChecklistForOperation(actor, id!, tx);
 
       const shift = await Shift.findOne({
         attributes: ["ambulance_id"],
         transaction: tx,
-       where: scope.where("Shift", { id: checklist.shift_id }) });
+        where: scope.where("Shift", { id: checklist.shift_id }),
+      });
 
       const ambulanceId = shift?.ambulance_id;
 
@@ -163,7 +180,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (!recipient) throw ERROR_CODES.INVALID_RECIPIENT_ID;
 
-      DelegationScope.same(eventDelegationId, deliverer.delegation_id, recipient.delegation_id);
+      DelegationScope.same(
+        eventDelegationId,
+        deliverer.delegation_id,
+        recipient.delegation_id,
+      );
 
       await checklist.update(
         {
@@ -253,7 +274,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
           if (reportLogError) throw reportLogError;
 
-          await this.logsService.create(reportLogDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+          await this.logsService.create(
+            reportLogDto!,
+            tx,
+            await scope.delegationOf("Shift", checklist.shift_id, tx),
+          );
           reportCreated = true;
         }
       }
@@ -270,14 +295,16 @@ export class ChecklistsService implements ChecklistsServiceInterface {
           `Usuario que entrega: ${deliverer.id}. ` +
           `Usuario que recibe: ${recipient.id}. ` +
           `Observaciones proporcionadas: ${notes ? "Sí" : "No"}. ` +
-          `Reporte generado en esta operación: ${
-            reportCreated ? "Sí" : "No"
-          }.`,
+          `Reporte generado en esta operación: ${reportCreated ? "Sí" : "No"}.`,
       });
 
       if (signLogError) throw signLogError;
 
-      await this.logsService.create(signLogDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        signLogDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -286,7 +313,8 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     } catch (error) {
       if (tx) await tx.rollback();
 
-      if (error instanceof CustomError || typeof error === "string") throw error;
+      if (error instanceof CustomError || typeof error === "string")
+        throw error;
 
       throw ERROR_CODES.UPDATE_FAILED;
     }
@@ -308,7 +336,8 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       const checklist = await ChecklistSupply.findOne({
         transaction: tx,
         lock: tx.LOCK.UPDATE,
-       where: scope.where("ChecklistSupply", { id: id! }) });
+        where: scope.where("ChecklistSupply", { id: id! }),
+      });
 
       if (!checklist) {
         throw ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND;
@@ -337,7 +366,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       await checklist.destroy({ transaction: tx });
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -426,8 +459,10 @@ export class ChecklistsService implements ChecklistsServiceInterface {
             ],
             include: [
               {
-                model: SupplyAmbulance, as: "ambulanceSupply",
-                attributes: ["id", "pharmacy_supply_id"], required: false,
+                model: SupplyAmbulance,
+                as: "ambulanceSupply",
+                attributes: ["id", "pharmacy_supply_id"],
+                required: false,
               },
               {
                 model: AreaAmbulance,
@@ -445,17 +480,24 @@ export class ChecklistsService implements ChecklistsServiceInterface {
             "ASC",
           ],
         ],
-       where: scope.where("ChecklistSupply", { id: id }) });
+        where: scope.where("ChecklistSupply", { id: id }),
+      });
       if (!checklist) throw ERROR_CODES.CHECKLIST_SUPPLY_NOT_FOUND;
 
       return {
         success: true,
         data: {
           ...checklist.toJSON(),
-          answers: ((checklist.get("answers") as AnswerSupply[] | undefined) ?? []).map((answer) => {
+          answers: (
+            (checklist.get("answers") as AnswerSupply[] | undefined) ?? []
+          ).map((answer) => {
             const values: Record<string, unknown> = answer.toJSON();
             delete values.ambulanceSupply;
-            return { ...values, pharmacy_supply_id: answer.ambulanceSupply?.pharmacy_supply_id ?? null };
+            return {
+              ...values,
+              pharmacy_supply_id:
+                answer.ambulanceSupply?.pharmacy_supply_id ?? null,
+            };
           }),
         },
       };
@@ -479,12 +521,17 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const { checklist } = await this.getSupplyChecklistForOperation(actor, checklistId, tx);
+      const { checklist } = await this.getSupplyChecklistForOperation(
+        actor,
+        checklistId,
+        tx,
+      );
 
       const shift = await Shift.findOne({
         attributes: ["ambulance_id"],
         transaction: tx,
-       where: scope.where("Shift", { id: checklist.shift_id }) });
+        where: scope.where("Shift", { id: checklist.shift_id }),
+      });
 
       if (!shift) throw ERROR_CODES.SHIFT_NOT_FOUND;
 
@@ -570,7 +617,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (logError) throw logError;
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -579,7 +630,8 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     } catch (error) {
       if (tx) await tx.rollback();
 
-      if (error instanceof CustomError || typeof error === "string") throw error;
+      if (error instanceof CustomError || typeof error === "string")
+        throw error;
 
       throw ERROR_CODES.UPDATE_FAILED;
     }
@@ -587,9 +639,21 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
   //* QUESTIONS
 
-  private async findAmbQuestions(actor: AccessContext, categoryIds?: string[], search?: string) {
+  private async findAmbQuestions(
+    actor: AccessContext,
+    categoryIds?: string[],
+    search?: string,
+  ) {
     const scope = new DelegationScope(actor);
-    const questions = await Question.findAll({ where: withSearch("Question", search, scope.where("Question", categoryIds ? { category_id: { [Op.in]: categoryIds } } : {})),
+    const questions = await Question.findAll({
+      where: withSearch(
+        "Question",
+        search,
+        scope.where(
+          "Question",
+          categoryIds ? { category_id: { [Op.in]: categoryIds } } : {},
+        ),
+      ),
       include: [
         {
           model: QuestionCategory,
@@ -620,8 +684,10 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     }));
   }
 
-  async getAmbQuestions(actor: AccessContext, search?: string): Promise<object> {
-
+  async getAmbQuestions(
+    actor: AccessContext,
+    search?: string,
+  ): Promise<object> {
     const questions = await this.findAmbQuestions(actor, undefined, search);
 
     return {
@@ -630,7 +696,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     };
   }
 
-  async getAmbQuestionPerCategory(actor: AccessContext, categoryOrder: number, search?: string): Promise<object> {
+  async getAmbQuestionPerCategory(
+    actor: AccessContext,
+    categoryOrder: number,
+    search?: string,
+  ): Promise<object> {
     const scope = new DelegationScope(actor);
     const categories = await QuestionCategory.findAll({
       where: scope.where("QuestionCategory", { order: categoryOrder }),
@@ -644,7 +714,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       };
     }
 
-    const questions = await this.findAmbQuestions(actor, categories.map((category) => category.id), search);
+    const questions = await this.findAmbQuestions(
+      actor,
+      categories.map((category) => category.id),
+      search,
+    );
 
     return {
       success: true,
@@ -667,10 +741,17 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const linkedShift = await Shift.findOne({ where: scope.where("Shift", { id: shiftId }), transaction: tx, lock: tx.LOCK.UPDATE });
+      const linkedShift = await Shift.findOne({
+        where: scope.where("Shift", { id: shiftId }),
+        transaction: tx,
+        lock: tx.LOCK.UPDATE,
+      });
       if (!linkedShift) throw ERROR_CODES.SHIFT_NOT_FOUND;
       if (linkedShift.ambulance_id !== ambulanceId) throw "DELEGATION_MISMATCH";
-      DelegationScope.same(await scope.delegationOf("Shift", shiftId!, tx), await scope.delegationOf("Ambulance", ambulanceId!, tx));
+      DelegationScope.same(
+        await scope.delegationOf("Shift", shiftId!, tx),
+        await scope.delegationOf("Ambulance", ambulanceId!, tx),
+      );
 
       const ambulance = await Ambulance.findOne({
         where: scope.where("Ambulance", { id: ambulanceId }),
@@ -699,7 +780,7 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       const previousKm = ambulance.km;
       const nextKm = Number(km!);
-      if (nextKm <= previousKm) throw ERROR_CODES.KM_NOT_GREATER_THAN_CURRENT;
+      if (nextKm < previousKm) throw ERROR_CODES.KM_NOT_GREATER_THAN_CURRENT;
 
       const checklist = await ChecklistAmbulance.create(
         {
@@ -729,7 +810,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (logError) throw logError;
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -760,13 +845,22 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const eventDelegationId = await scope.delegationOf("ChecklistAmbulance", id!, tx);
-      DelegationScope.same(eventDelegationId, await scope.delegationOf("User", delivererId!, tx), await scope.delegationOf("User", recipientId!, tx));
+      const eventDelegationId = await scope.delegationOf(
+        "ChecklistAmbulance",
+        id!,
+        tx,
+      );
+      DelegationScope.same(
+        eventDelegationId,
+        await scope.delegationOf("User", delivererId!, tx),
+        await scope.delegationOf("User", recipientId!, tx),
+      );
 
       const checklist = await ChecklistAmbulance.findOne({
         transaction: tx,
         lock: tx.LOCK.UPDATE,
-       where: scope.where("ChecklistAmbulance", { id: id! }) });
+        where: scope.where("ChecklistAmbulance", { id: id! }),
+      });
 
       if (!checklist) {
         throw ERROR_CODES.CHECKLIST_AMBULANCE_NOT_FOUND;
@@ -814,7 +908,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (logError) throw logError;
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -845,7 +943,8 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       const checklist = await ChecklistAmbulance.findOne({
         transaction: tx,
         lock: tx.LOCK.UPDATE,
-       where: scope.where("ChecklistAmbulance", { id: id! }) });
+        where: scope.where("ChecklistAmbulance", { id: id! }),
+      });
 
       if (!checklist) {
         throw ERROR_CODES.CHECKLIST_AMBULANCE_NOT_FOUND;
@@ -870,7 +969,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       await checklist.destroy({ transaction: tx });
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
@@ -891,7 +994,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
       const checklist = await ChecklistAmbulance.findOne({
         attributes: { exclude: ["ambulance_id", "shift_id", "recipient_id"] },
         include: [
-          { model: Ambulance, as: "ambulance", attributes: ["id", "number", "km"] },
+          {
+            model: Ambulance,
+            as: "ambulance",
+            attributes: ["id", "number", "km"],
+          },
           {
             model: Shift,
             as: "shift",
@@ -1000,7 +1107,8 @@ export class ChecklistsService implements ChecklistsServiceInterface {
             "ASC",
           ],
         ],
-       where: scope.where("ChecklistAmbulance", { id: id }) });
+        where: scope.where("ChecklistAmbulance", { id: id }),
+      });
       if (!checklist) throw ERROR_CODES.CHECKLIST_AMBULANCE_NOT_FOUND;
 
       const answers = (checklist.get("answers") as Answer[] | undefined) ?? [];
@@ -1049,15 +1157,23 @@ export class ChecklistsService implements ChecklistsServiceInterface {
     try {
       tx = await sequelize.transaction();
 
-      const eventDelegationId = await scope.delegationOf("ChecklistAmbulance", checklistAmbulanceId, tx);
+      const eventDelegationId = await scope.delegationOf(
+        "ChecklistAmbulance",
+        checklistAmbulanceId,
+        tx,
+      );
       for (const answer of answers) {
-        DelegationScope.same(eventDelegationId, await scope.delegationOf("Question", answer.questionId, tx));
+        DelegationScope.same(
+          eventDelegationId,
+          await scope.delegationOf("Question", answer.questionId, tx),
+        );
       }
 
       const checklist = await ChecklistAmbulance.findOne({
-          transaction: tx,
-          lock: tx.LOCK.UPDATE,
-         where: scope.where("ChecklistAmbulance", { id: checklistAmbulanceId }) });
+        transaction: tx,
+        lock: tx.LOCK.UPDATE,
+        where: scope.where("ChecklistAmbulance", { id: checklistAmbulanceId }),
+      });
 
       if (!checklist) {
         throw ERROR_CODES.CHECKLIST_AMBULANCE_NOT_FOUND;
@@ -1108,7 +1224,11 @@ export class ChecklistsService implements ChecklistsServiceInterface {
 
       if (logError) throw logError;
 
-      await this.logsService.create(logDto!, tx, await scope.delegationOf("Shift", checklist.shift_id, tx));
+      await this.logsService.create(
+        logDto!,
+        tx,
+        await scope.delegationOf("Shift", checklist.shift_id, tx),
+      );
 
       await tx.commit();
       tx = undefined;
